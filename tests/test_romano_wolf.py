@@ -44,3 +44,14 @@ def test_bad_input():
         romano_wolf_stepdown(np.zeros((2, 3)))
     with pytest.raises(ValueError):
         romano_wolf_stepdown(_panel(), alpha=1.5)
+
+
+def test_selection_diagnostics_report_rw_discoveries():
+    from purged_cv.selection import run_selection_diagnostics
+
+    edge = run_selection_diagnostics(n=2520, phi=0.1, cost_bps=2.0, seed=12000)
+    assert edge.rw_n_rejected == len(edge.rw_rejected_trials) >= 1
+    assert all(d == 1 for _, d, _ in edge.rw_rejected_trials)  # only long momentum rules carry the edge
+    assert edge.to_dict()["rw_rejected_trials"][0][1] == 1
+    null = run_selection_diagnostics(n=1260, phi=0.0, cost_bps=2.0, seed=0)
+    assert null.rw_n_rejected == len(null.rw_rejected_trials)
