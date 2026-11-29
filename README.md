@@ -117,7 +117,7 @@ Reproduce: `python scripts/run_selector_ablation.py` (offline, seeded).
 
 - Everything is synthetic. No market data is used in tests, so these are method checks, not evidence of any tradable edge.
 - **Cross-sectional DSR over-deflates mirrored grids.** Long/short mirror images of a real edge inflate the cross-trial Sharpe variance, so the paper's default variance rejects a genuine strategy (0.045 above). The null-variance DSR is reported alongside, and a test pins this behaviour. Slice 4 adds correlation-aware trial counts. The simulated null still assumes Gaussian, homoskedastic Sharpe errors, and it estimates the trial correlation from the same sample it tests.
-- The max-statistic test checks whether the *best* trial beats luck. It does not control the false-discovery rate across several "winners" (no stepwise / Romano-Wolf procedure yet).
+- The max-statistic test checks whether the *best* trial beats luck. Slice 15 adds a Romano-Wolf stepdown (FWER across all winners, 2.3-3.4x the discoveries at the same false rate); FDR control and Hansen's SPA trimming are still not implemented.
 - The PBO metric is per-period Sharpe on equal contiguous blocks. Leftover rows are dropped, and S=16 means 12,870 splits (~2 s).
 - Leakage results average 3 seeds because overlapping labels leave only ~n/h independent observations. Single-seed fold scores swing by about ±0.05.
 - **Turnover penalty hurts short-horizon edges, and its null benefit is not significant.** Over 20 seeds (slice 4) the null gain is within one s.e. It is available but not the walk-forward default.
@@ -700,6 +700,65 @@ Reading:
   expected maximum; grids with partial mirrors are untested.
 - 300 seeds give +-1.3 points of s.e. on a 5% rate, so single-cell gaps of 0.01-0.02 are noise.
 
+## Slice 15 (2026-11-30): a Romano-Wolf stepdown names several real rules, and its book holds up OOS
+
+The Weaknesses list since slice 3 said the max-statistic / reality-check test only asks whether the *best*
+trial beats luck, with no stepwise (Romano-Wolf) procedure for several winners. On the default grid a real
+lag-1 momentum edge lives in all 20 long rules at once, so naming one of them throws most of the evidence away.
+
+### What was added
+
+- `bootstrap.romano_wolf_stepdown`: Romano & Wolf (2005) stepdown on the slice-5 stationary-bootstrap null
+  (same centred draws, mean block 10). Trials are ranked by `sqrt(T) SR`; the k-th adjusted p-value is the
+  running max of the max-statistic p-value over the trials ranked k..N. Its first step equals the reality
+  check exactly (a test pins this), so it can only add discoveries.
+- Frozen protocol `purged_cv.romano_wolf_calibration` (written before the run): n 1260 / 2520 x normal /
+  GARCH-t x phi 0 / 0.1, 40-rule grid, 2 bps, B 500, alpha 0.05, 300 fresh seeds 12000-12299. Truth per rule:
+  net Sharpe > 0 on one 200,000-bar draw of the same process (at phi 0.1 that is exactly the 20 long rules;
+  at phi 0 no rule). OOS: the selected rules are re-run unchanged on a fresh continuation (seed + 100,000)
+  with costs; the RW set as one equal-weight book vs the reality check's single best rule.
+- Calls: **H1** RW false-rejection rate (FWER) <= 0.063 in all 8 cells; **H2** RW's mean true discoveries
+  >= 1.5x the reality check's power in >= 3 of 4 edge cells; **H3** RW book OOS net Sharpe >= RC best rule in
+  >= 3 of 4 edge cells. Ship into `run_selection_diagnostics` only if all three pass.
+- Expectation written before the run: H1 and H3 pass, H2 passes at 2520 bars and is marginal at 1260.
+
+### Results (`python scripts/run_romano_wolf_calibration.py`, ~2 min on 8 cores)
+
+RW FWER = share of seeds with any rejected non-edge rule. RC power = share of seeds where the reality check
+rejects (always a true rule here). OOS columns are annualised net Sharpe means over the seeds where the
+reality check rejects; s.e. is of the paired difference.
+
+| returns | bars | phi | RW FWER | RW mean true rules | RC power | OOS seeds | OOS SR RW book | OOS SR RC best | diff s.e. |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| normal | 1260 | 0.0 | 0.020 | 0.00 | 0.000 | 6 | -0.143 | -0.143 | 0.000 |
+| normal | 2520 | 0.0 | 0.017 | 0.00 | 0.000 | 5 | -0.051 | -0.060 | 0.009 |
+| GARCH-t | 1260 | 0.0 | 0.053 | 0.00 | 0.000 | 16 | -0.257 | -0.272 | 0.026 |
+| GARCH-t | 2520 | 0.0 | 0.023 | 0.00 | 0.000 | 7 | -0.158 | -0.189 | 0.040 |
+| normal | 1260 | 0.1 | 0.000 | 0.87 | 0.383 | 115 | 0.881 | 0.829 | 0.020 |
+| normal | 2520 | 0.1 | 0.000 | 2.48 | 0.733 | 220 | 1.016 | 0.972 | 0.014 |
+| GARCH-t | 1260 | 0.1 | 0.007 | 0.58 | 0.233 | 72 | 0.786 | 0.725 | 0.028 |
+| GARCH-t | 2520 | 0.1 | 0.003 | 1.39 | 0.543 | 164 | 0.783 | 0.733 | 0.013 |
+
+- **H1 passes.** On the null RW's FWER is 1.7-5.3%, identical to the reality check's own false-positive rate in
+  every cell: once the best rule fails, the stepdown stops, so it never adds a false rejection. GARCH-t at
+  1260 bars (0.053) is the tightest cell.
+- **H2 passes in 4 of 4 cells.** RW names 2.3-3.4x as many true rules as the reality check (2.48 vs 0.733 at
+  2520 normal). The expectation that 1260 bars would be marginal was wrong: 2.3x and 2.5x there.
+- **H3 passes in 4 of 4 cells.** The RW book beats the single best rule OOS by +0.045 to +0.061 Sharpe after
+  costs (2.2-3.8 s.e. of the paired difference): averaging several rules that share the edge cuts noise.
+- **Shipped ON:** `run_selection_diagnostics` now reports `rw_n_rejected` and `rw_rejected_trials`, and the
+  overfitting table has an "RW rules (FWER 5%)" column. No existing number or default changed.
+
+### Weaknesses of this slice
+
+- At phi 0.1 the only non-edge rules are the short mirrors, whose Sharpes are clearly negative, so FWER in the
+  edge cells is an easy test; the null cells carry H1. Near-zero rules mixed with real ones were not tested.
+- RW inherits the reality check's least-favourable null (every trial re-centred to zero), so it is conservative
+  when many rules are very poor; Hansen's SPA trimming and a studentised statistic are not implemented.
+- One edge shape, one cost (2 bps), B = 500 (p-value resolution 0.002) and a fixed block length; the 4 OOS cells
+  compare an equal-weight book with one rule, not with other ways of combining rules.
+- FDR control (e.g. Benjamini-Yekutieli) was not compared; RW controls the stricter FWER.
+
 ## How to run
 
 ```bash
@@ -723,6 +782,7 @@ python scripts/run_logistic_power.py                   # slice 10 logistic leak 
 python scripts/run_logistic_n1500.py                   # slice 11 logistic leak at n 1500 / 480 seeds (~6 min, 8 cores)
 python scripts/run_knn_residual.py                     # slice 12 purged k-NN residual at n 500 / 20 folds / 480 seeds (~5 min, 8 cores)
 python scripts/run_acf_residual.py                     # slice 13 replication + two-sided ACF embargo, one cell / 480 seeds (~30 s, 8 cores)
+python scripts/run_romano_wolf_calibration.py          # slice 15 Romano-Wolf stepdown vs reality check (~2 min, 8 cores)
 # optional market data (network; cite Yahoo Finance / yfinance):
 python scripts/run_purged_cv_slice.py --yfinance --ticker SPY
 ```
@@ -737,7 +797,7 @@ src/purged_cv/
   sharpe.py     # PSR, deflated Sharpe, min track record length,
                 # effective N of correlated trials, max-statistic p-value
   calibration.py# null false-positive / edge power of selection hurdles
-  bootstrap.py  # stationary bootstrap, White's reality check p-value
+  bootstrap.py  # stationary bootstrap, White's reality check p-value, Romano-Wolf stepdown
   leakage.py    # naive vs purged vs CPCV on autocorrelated null labels
   selection.py  # best-of-N rule selection with costs: DSR, PBO, walk-forward,
                 # causal vol, shrinkage / EB / turnover scores, sqrt impact
@@ -775,6 +835,7 @@ tests/
 - Bailey, D. H., López de Prado, M. (2012). The Sharpe Ratio Efficient Frontier. *Journal of Risk* 15(2).
 - White, H. (2000). A Reality Check for Data Snooping. *Econometrica* 68(5). (Max-statistic test: Gaussian approximation in slice 4, stationary bootstrap in slice 5.)
 - Politis, D. N., Romano, J. P. (1994). The Stationary Bootstrap. *JASA* 89(428).
+- Romano, J. P., Wolf, M. (2005). Stepwise Multiple Testing as Formalized Data Snooping. *Econometrica* 73(4).
 - Bollerslev, T. (1986). Generalized Autoregressive Conditional Heteroskedasticity. *Journal of Econometrics* 31(3).
 - Efron, B., Morris, C. (1973). Stein's estimation rule and its competitors: an empirical Bayes approach. *JASA* 68(341).
 - Synthetic data: in-process AR(1). Optional bars: Yahoo Finance via `yfinance`.
