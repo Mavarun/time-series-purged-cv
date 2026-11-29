@@ -86,3 +86,54 @@ def reality_check_pvalue(
     """White's reality-check p-value for the best trial's Sharpe (stationary bootstrap)."""
     stat, draws = reality_check_draws(trial_returns, n_boot=n_boot, mean_block=mean_block, seed=seed)
     return float((1 + np.sum(draws >= stat)) / (1 + len(draws)))
+
+
+def romano_wolf_stepdown(
+    trial_returns: np.ndarray,
+    n_boot: int = 1000,
+    mean_block: float = 10.0,
+    seed: int = 0,
+    alpha: float = 0.05,
+    chunk: int = 50,
+) -> dict:
+    """Romano-Wolf (2005) stepdown on the same stationary-bootstrap null as the reality check.
+
+    The reality check answers one question: does the *best* trial beat luck? When several
+    rules carry a real edge, it cannot say which others do. The stepdown controls the
+    family-wise error rate (probability of declaring at least one zero-or-worse Sharpe
+    trial positive) across all trials while rejecting more than one:
+
+    * statistics ``t_j = sqrt(T) SR_j`` (one-sided, ``H0_j: SR_j <= 0``);
+    * centred bootstrap draws ``D_bj = sqrt(T) (SR*_bj - SR_j)``, identical to
+      :func:`reality_check_draws` for the same ``seed`` / ``chunk``;
+    * sort trials by ``t`` descending; the adjusted p-value of the ``k``-th is
+      ``max_{i <= k} (1 + #{max_{j in A_i} D_bj >= t_(i)}) / (1 + B)`` with
+      ``A_i`` the trials ranked ``i..N`` (monotone stepdown).
+
+    The first adjusted p-value equals :func:`reality_check_pvalue` exactly.
+    Returns ``{"t": ..., "p_adj": ..., "rejected": bool mask, "n_rejected": int}``.
+    """
+    M = np.asarray(trial_returns, dtype=float)
+    if M.ndim != 2 or M.shape[0] < 3:
+        raise ValueError("trial_returns must be a (T >= 3, N) matrix")
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be in (0, 1)")
+    T, N = M.shape
+    sr = _sharpes(M)
+    t = np.sqrt(T) * sr
+    rng = np.random.default_rng(seed)
+    D = np.empty((int(n_boot), N))
+    for lo in range(0, int(n_boot), chunk):
+        b = min(chunk, int(n_boot) - lo)
+        idx = stationary_bootstrap_indices(T, b, mean_block, rng)
+        D[lo: lo + b] = np.sqrt(T) * (_sharpes(M[idx]) - sr)
+    order = np.argsort(-t, kind="stable")
+    # max over the trials ranked i..N, for every i: reverse cumulative max along ranks
+    Ds = D[:, order]
+    tail_max = np.maximum.accumulate(Ds[:, ::-1], axis=1)[:, ::-1]
+    raw = (1 + (tail_max >= t[order][None, :]).sum(axis=0)) / (1 + D.shape[0])
+    p_sorted = np.maximum.accumulate(raw)
+    p_adj = np.empty(N)
+    p_adj[order] = p_sorted
+    rejected = p_adj <= alpha
+    return {"t": t, "p_adj": p_adj, "rejected": rejected, "n_rejected": int(rejected.sum())}
