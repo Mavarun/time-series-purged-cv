@@ -38,6 +38,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
+from purged_cv.bootstrap import romano_wolf_stepdown
 from purged_cv.overfitting import probability_of_backtest_overfitting
 from purged_cv.sharpe import deflated_sharpe_for_selection, max_sharpe_pvalue, sharpe_ratio
 
@@ -416,10 +417,13 @@ class SelectionDiagnostics:
     dsr_null_simulated: float = float("nan")
     n_effective_trials_simulated: float = float("nan")
     max_stat_pvalue: float = float("nan")
+    rw_n_rejected: int = -1
+    rw_rejected_trials: tuple = ()
 
     def to_dict(self) -> dict:
         d = asdict(self)
         d["best_trial"] = list(self.best_trial)
+        d["rw_rejected_trials"] = [list(t) for t in self.rw_rejected_trials]
         return d
 
 
@@ -447,6 +451,8 @@ def run_selection_diagnostics(
         net[warm:], sr_variance="null", n_trials_mode="simulated", seed=seed
     )
     max_p = max_sharpe_pvalue(net[warm:], n_sims=10000, seed=seed)
+    # slice 15: Romano-Wolf stepdown names every rule that beats luck at FWER 5% (B = 500, mean block 10)
+    rw = romano_wolf_stepdown(net[warm:], n_boot=500, mean_block=10.0, seed=seed)
     pbo = probability_of_backtest_overfitting(net[warm:], n_partitions=n_partitions)
     wf = walk_forward_select(r, P, cost_bps, train_window, step)
     ann = np.sqrt(252.0)
@@ -470,6 +476,8 @@ def run_selection_diagnostics(
         dsr_null_simulated=rep_sim.dsr,
         n_effective_trials_simulated=rep_sim.n_effective_trials,
         max_stat_pvalue=max_p,
+        rw_n_rejected=rw["n_rejected"],
+        rw_rejected_trials=tuple(tuple(grid[j]) for j in np.flatnonzero(rw["rejected"])),
     )
 
 
