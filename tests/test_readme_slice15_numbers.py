@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text()
 A = json.loads((ROOT / "artifacts" / "romano_wolf_calibration.json").read_text())
 C = {(c["n"], c["returns"], c["phi"]): c for c in A["cells"]}
-SEC = README[README.index("## Slice 15 (2026-11-30)"): README.index("## How to run")]
+SEC = README[README.index("## Slice 15 (2026-11-30)"): README.index("## Slice 16 (2026-12-05)")]
 L = {"normal": "normal", "garch": "GARCH-t"}
 EDGE = [c for k, c in C.items() if k[2] == 0.1]
 NULL = [c for k, c in C.items() if k[2] == 0.0]

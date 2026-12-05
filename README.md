@@ -759,6 +759,56 @@ reality check rejects; s.e. is of the paired difference.
   compare an equal-weight book with one rule, not with other ways of combining rules.
 - FDR control (e.g. Benjamini-Yekutieli) was not compared; RW controls the stricter FWER.
 
+## Slice 16 (2026-12-05): Romano-Wolf keeps FWER when near-zero rules track the real ones
+
+Slice 15's first weakness: at phi 0.1 the only non-edge rules were the short mirrors, whose Sharpes are clearly
+negative, so FWER in the edge cells was an easy test. The hard case for a stepdown is a null rule that sits just
+below zero and moves with the real rules. Once the real rules are rejected and leave the family, it is compared
+with the max over a smaller set.
+
+### What was added
+
+- `romano_wolf_decoys` (frozen protocol, written before the run): one **decoy** per true-edge rule at phi 0.1.
+  Each decoy is the rule's net return minus its per-bar mean plus 3 s.e. of that mean, measured on slice 15's
+  200,000-bar truth draw. So a decoy has correlation 1 with its real rule and a true per-bar Sharpe just below
+  zero (about -0.007, a quarter of one sample s.e. at 1,260 bars). The family grows from 40 to 60 trials. Any
+  rejected mirror or decoy is a false rejection. Slice 15's settings otherwise: B 500, mean block 10, alpha 0.05,
+  2 bps, n 1260 / 2520 x normal / GARCH-t, 300 fresh seeds 12300-12599. The same seeds are also run without
+  decoys, so the power cost is paired.
+- Calls: **H1** FWER with decoys <= 0.063 in all 4 cells; RW stays ON in `run_selection_diagnostics` only if it
+  passes. **H2** (reported) true discoveries with decoys >= 0.8x without.
+- Expectation (20 dev seeds 13900-13919): H1 passes, tightest at 2520 bars on normal returns (1 dev seed
+  rejected a decoy); H2 passes.
+
+### Results (`python scripts/run_romano_wolf_decoys.py`, ~2 min on 8 cores; `artifacts/romano_wolf_decoys.md`)
+
+| returns | bars | FWER with decoys | decoy false rate | mirror false rate | FWER without decoys | true rules without / with decoys | power ratio |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| normal | 1260 | 0.010 | 0.007 | 0.003 | 0.003 | 0.88 / 0.86 | 0.981 |
+| normal | 2520 | 0.003 | 0.003 | 0.000 | 0.000 | 2.50 / 2.46 | 0.984 |
+| GARCH-t | 1260 | 0.010 | 0.007 | 0.003 | 0.003 | 0.56 / 0.54 | 0.976 |
+| GARCH-t | 2520 | 0.013 | 0.010 | 0.003 | 0.003 | 1.37 / 1.31 | 0.951 |
+
+- **H1 passes; RW stays ON.** With 20 near-null decoys, FWER is 0.003-0.013, far under the cap and under the
+  nominal 5%. The decoys add at most 0.010 over the same seeds without them. The median smallest decoy p-value
+  is above 0.9 in every cell.
+- **H2 passes.** The decoys cost 4.9% of the true discoveries at most (power ratio 0.951-0.984).
+  They copy trials already in the family, so the bootstrap max barely widens.
+- The expectation held on both calls. It was wrong about which cell is tightest: 2520-bar normal came out at
+  0.003. Its one false dev seed in 20 was consistent with noise.
+- A reading, not measured here: a decoy can only be rejected when its own sampling error lifts it above the max
+  over the remaining decoys. Those move with it, and so does its real rule, which stays in the family until
+  rejected. So the decoys mostly crowd each other out rather than slipping through one at a time.
+
+### Weaknesses of this slice
+
+- One kind of near-null rule (an exact shifted copy). Partly correlated near-null rules, e.g. a real rule mixed
+  with independent noise, sit between this case and the mirrors and were not tested.
+- The decoys are 3 truth s.e. below zero, so they are null with near-certainty, not exactly at zero; a rule at
+  exactly zero would be rejected a little more often.
+- Slice 15's other weaknesses stand: one edge shape and cost, B 500 and a fixed block length, no SPA / studentised
+  statistic and no FDR comparison.
+
 ## How to run
 
 ```bash
@@ -780,6 +830,7 @@ python scripts/run_edge_cost.py                        # slice 8b embargo cost o
 python scripts/run_learner_calibration.py              # slice 9 logistic / k-NN / forest leak check (~6 min, 8 cores)
 python scripts/run_logistic_power.py                   # slice 10 logistic leak at n 500 / 20 folds / 240 seeds (~5 min, 8 cores)
 python scripts/run_logistic_n1500.py                   # slice 11 logistic leak at n 1500 / 480 seeds (~6 min, 8 cores)
+python scripts/run_romano_wolf_decoys.py               # slice 16 Romano-Wolf FWER with near-null decoys (~2 min, 8 cores)
 python scripts/run_knn_residual.py                     # slice 12 purged k-NN residual at n 500 / 20 folds / 480 seeds (~5 min, 8 cores)
 python scripts/run_acf_residual.py                     # slice 13 replication + two-sided ACF embargo, one cell / 480 seeds (~30 s, 8 cores)
 python scripts/run_romano_wolf_calibration.py          # slice 15 Romano-Wolf stepdown vs reality check (~2 min, 8 cores)
@@ -807,6 +858,7 @@ src/purged_cv/
   model.py      # logistic / ridge / k-NN / random-forest return-sign classifiers
   learner_calibration.py # slice 9 frozen protocol: purge sufficiency per learner
   logistic_power.py # slice 10 frozen protocol: logistic leak at n 500 / 20 folds
+  romano_wolf_decoys.py # slice 16 frozen protocol: RW FWER with near-null decoys
   metrics.py    # naive vs purged comparison
 scripts/run_purged_cv_slice.py
 scripts/run_overfitting_diagnostics.py
