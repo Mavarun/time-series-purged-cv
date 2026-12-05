@@ -1,0 +1,89 @@
+{
+ "call": {
+  "H1": true,
+  "H2": true,
+  "rw_in_diagnostics": "ON"
+ },
+ "cells": [
+  {
+   "base_fwer": 0.0033333333333333335,
+   "base_mean_true": 0.88,
+   "dec_mean_true": 0.8633333333333333,
+   "decoy_false_rate": 0.006666666666666667,
+   "fwer": 0.01,
+   "fwer_se": 0.005744562646538029,
+   "median_min_decoy_p": 0.9760479041916168,
+   "mirror_false_rate": 0.0033333333333333335,
+   "n": 1260,
+   "n_seeds": 300,
+   "power_ratio": 0.981060606060606,
+   "returns": "normal"
+  },
+  {
+   "base_fwer": 0.0033333333333333335,
+   "base_mean_true": 0.5566666666666666,
+   "dec_mean_true": 0.5433333333333333,
+   "decoy_false_rate": 0.006666666666666667,
+   "fwer": 0.01,
+   "fwer_se": 0.005744562646538029,
+   "median_min_decoy_p": 0.9471057884231537,
+   "mirror_false_rate": 0.0033333333333333335,
+   "n": 1260,
+   "n_seeds": 300,
+   "power_ratio": 0.9760479041916168,
+   "returns": "garch"
+  },
+  {
+   "base_fwer": 0.0,
+   "base_mean_true": 2.5,
+   "dec_mean_true": 2.46,
+   "decoy_false_rate": 0.0033333333333333335,
+   "fwer": 0.0033333333333333335,
+   "fwer_se": 0.003327773140415986,
+   "median_min_decoy_p": 0.9740518962075848,
+   "mirror_false_rate": 0.0,
+   "n": 2520,
+   "n_seeds": 300,
+   "power_ratio": 0.984,
+   "returns": "normal"
+  },
+  {
+   "base_fwer": 0.0033333333333333335,
+   "base_mean_true": 1.3733333333333333,
+   "dec_mean_true": 1.3066666666666666,
+   "decoy_false_rate": 0.01,
+   "fwer": 0.013333333333333334,
+   "fwer_se": 0.006622073078111707,
+   "median_min_decoy_p": 0.9740518962075848,
+   "mirror_false_rate": 0.0033333333333333335,
+   "n": 2520,
+   "n_seeds": 300,
+   "power_ratio": 0.9514563106796117,
+   "returns": "garch"
+  }
+ ],
+ "expectation": "From 20 dev seeds 13900-13919: H1 passes, but not by much at 2520 bars on normal returns, where 1 of 20 dev seeds rejected a decoy (FWER 0.05 there, 0 in the other three cells). A decoy is a shifted copy of a rule that is itself rejected first, so the longer the sample, the more decoys sit near the margin once their real rules leave the family. H2 passes: dev power ratios 0.92-1.00, because the 20 decoys copy trials already in the family and the bootstrap max barely widens.",
+ "false_seeds": {
+  "1260-garch": [
+   12383,
+   12431,
+   12513
+  ],
+  "1260-normal": [
+   12395,
+   12477,
+   12565
+  ],
+  "2520-garch": [
+   12406,
+   12513,
+   12525,
+   12584
+  ],
+  "2520-normal": [
+   12565
+  ]
+ },
+ "n_seeds": 300,
+ "seed_start": 12300
+}
