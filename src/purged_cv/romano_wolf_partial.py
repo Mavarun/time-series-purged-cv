@@ -136,3 +136,17 @@ def call(cells: dict) -> dict:
 
 __all__ = ["SEEDS", "DEV_SEEDS", "RHOS", "NS", "RETURNS", "truth_moments", "partial_decoys", "with_partial_decoys",
            "one_seed", "run_job", "summarize", "call"]
+
+
+# ---------------------------------------------------------------------------
+# Reported sensitivity (no call; written after the H1 / H2 run): decoys at a true mean of exactly zero.
+# Slice 16's second weakness: its decoys sat 3 truth s.e. below zero, null with near-certainty; a rule at
+# exactly zero is the boundary of the null and should be rejected a little more often. Same seeds, same
+# family size; rho 1.0 here is slice 16's exact copy moved up to zero.
+
+ZERO_MARGIN_RHOS = (0.5, 0.9, 1.0)
+
+
+def run_zero_margin_job(job):
+    n, returns, seed = job
+    return (n, returns), one_seed(n, returns, seed, rhos=ZERO_MARGIN_RHOS, margin_se=0.0)
