@@ -117,7 +117,7 @@ Reproduce: `python scripts/run_selector_ablation.py` (offline, seeded).
 
 - Everything is synthetic. No market data is used in tests, so these are method checks, not evidence of any tradable edge.
 - **Cross-sectional DSR over-deflates mirrored grids.** Long/short mirror images of a real edge inflate the cross-trial Sharpe variance, so the paper's default variance rejects a genuine strategy (0.045 above). The null-variance DSR is reported alongside, and a test pins this behaviour. Slice 4 adds correlation-aware trial counts. The simulated null still assumes Gaussian, homoskedastic Sharpe errors, and it estimates the trial correlation from the same sample it tests.
-- The max-statistic test checks whether the *best* trial beats luck. Slice 15 adds a Romano-Wolf stepdown (FWER across all winners, 2.3-3.4x the discoveries at the same false rate); FDR control and Hansen's SPA trimming are still not implemented.
+- The max-statistic test checks whether the *best* trial beats luck. Slice 15 adds a Romano-Wolf stepdown (FWER across all winners, 2.3-3.4x the discoveries at the same false rate); slices 16-17 show it keeps FWER with near-null rules that track the real ones exactly or partly, but partly correlated junk rules cost up to 23% of its power at 1260 bars. FDR control and Hansen's SPA trimming are still not implemented.
 - The PBO metric is per-period Sharpe on equal contiguous blocks. Leftover rows are dropped, and S=16 means 12,870 splits (~2 s).
 - Leakage results average 3 seeds because overlapping labels leave only ~n/h independent observations. Single-seed fold scores swing by about ±0.05.
 - **Turnover penalty hurts short-horizon edges, and its null benefit is not significant.** Over 20 seeds (slice 4) the null gain is within one s.e. It is available but not the walk-forward default.
@@ -809,6 +809,75 @@ with the max over a smaller set.
 - Slice 15's other weaknesses stand: one edge shape and cost, B 500 and a fixed block length, no SPA / studentised
   statistic and no FDR comparison.
 
+## Slice 17 (2026-12-06): Romano-Wolf keeps FWER with partly correlated near-null rules, but they cost power at 1260 bars
+
+Slice 16's first weakness says partly correlated near-null rules (a real rule mixed with independent noise) sit
+between its exact copies and the clearly negative mirrors, and were not tested. Such a decoy carries noise the real
+rule does not share, so it can be lifted above the max of the remaining trials by luck of its own.
+
+### What was added
+
+- `romano_wolf_partial` (frozen protocol, pushed before the run): one decoy per true-edge rule at phi 0.1,
+  `d_j = rho (r_j - mu_j) + sqrt(1 - rho^2) (r'_j - mu_j) - 3 se_j`. Here `r'_j` is the same rule's net return on an
+  independent draw of the same process (seed + 500,000), so it keeps the rule's tails, volatility clustering and
+  autocorrelation. `mu_j` and `se_j` come from slice 15's 200,000-bar truth draw. rho 0.5 and 0.9; with rho 1 this
+  is slice 16's decoy (a test pins that). Family 60 trials, 8 cells (n 1260 / 2520 x normal / GARCH-t x rho), B 500,
+  mean block 10, alpha 0.05, 2 bps, 300 fresh seeds 12600-12899, each also run without decoys.
+- Calls: **H1** FWER with decoys <= 0.063 in all 8 cells; RW stays ON in `run_selection_diagnostics` only if it
+  passes. **H2** (reported) true discoveries with decoys >= 0.8x without.
+- Expectation (20 dev seeds 13920-13939): H1 at risk at 2520 GARCH-t rho 0.5 (2 of 20 dev seeds false), H2 at
+  risk at 2520 normal rho 0.5 (dev power ratio 0.70).
+
+### Results (`python scripts/run_romano_wolf_partial.py`, ~4 min on 8 cores; `artifacts/romano_wolf_partial.md`)
+
+| returns | bars | rho | FWER with decoys | decoy false rate | mirror false rate | FWER without decoys | true rules without / with decoys | power ratio |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| normal | 1260 | 0.5 | 0.003 | 0.003 | 0.000 | 0.000 | 0.88 / 0.69 | 0.785 |
+| normal | 1260 | 0.9 | 0.013 | 0.013 | 0.000 | 0.000 | 0.88 / 0.77 | 0.868 |
+| normal | 2520 | 0.5 | 0.003 | 0.003 | 0.000 | 0.003 | 2.42 / 2.09 | 0.861 |
+| normal | 2520 | 0.9 | 0.013 | 0.013 | 0.000 | 0.003 | 2.42 / 2.18 | 0.898 |
+| GARCH-t | 1260 | 0.5 | 0.003 | 0.003 | 0.000 | 0.000 | 0.60 / 0.46 | 0.768 |
+| GARCH-t | 1260 | 0.9 | 0.013 | 0.013 | 0.000 | 0.000 | 0.60 / 0.50 | 0.834 |
+| GARCH-t | 2520 | 0.5 | 0.003 | 0.003 | 0.000 | 0.007 | 1.44 / 1.21 | 0.840 |
+| GARCH-t | 2520 | 0.9 | 0.013 | 0.010 | 0.003 | 0.007 | 1.44 / 1.29 | 0.898 |
+
+- **H1 passes; RW stays ON.** FWER is 0.003-0.013 in all 8 cells, under the 0.063 cap and under the nominal 5%.
+- **H2 fails in 2 of 8 cells.** At 1260 bars and rho 0.5 the decoys cost 21.5-23.2% of the true discoveries (normal
+  0.785, GARCH-t 0.768); elsewhere the ratio is 0.834-0.898. Slice 16's exact copies cost at most 4.9%.
+- Both expectation guesses named the wrong cell. Lower correlation is the *safer* FWER case (0.003 in every rho 0.5
+  cell), and the power cost is largest at 1260 bars, not 2520.
+
+### Post-hoc readings (decide nothing)
+
+`python scripts/run_romano_wolf_partial_posthoc.py` (first 100 seeds per cell, ~1 min; `artifacts/romano_wolf_partial_posthoc.md`):
+
+- **Why power falls:** partial decoys widen the bootstrap max that every true rule is compared with. The smallest
+  true-rule adjusted p-value rises on 54-92% of seeds, most at rho 0.5. At 1260 normal its median goes 0.115 ->
+  0.180 at rho 0.5 and -> 0.143 at rho 0.9. Exact copies add no new noise to the max, which is why slice 16 lost
+  almost nothing.
+- **Realised correlation:** on normal returns it is rho (10-90% range within 0.04). Under GARCH-t it spreads (rho 0.5:
+  0.40-0.63 at 1260 bars), because the evaluation draw and its independent twin carry different realised variances.
+
+`python scripts/run_romano_wolf_zero_margin.py` (~5 min; `artifacts/romano_wolf_zero_margin.md`) is a reported
+sensitivity with no call, for slice 16's second weakness. With the decoys at a true mean of exactly zero instead of
+-3 truth s.e. (rho 0.5 / 0.9 / 1.0, same seeds), FWER rises to 0.010-0.040 and stays under 5%; the tightest cell is
+2520 normal at rho 0.9, 12 of 300 seeds. The power cost barely moves.
+
+### Assumptions and limits
+
+- Synthetic AR(1) returns (normal and GARCH-t), one 40-rule grid, one cost (2 bps), B 500 (p-value resolution 0.002),
+  one block length. The decoys are built, not found. Real rule libraries mix many correlation levels at once.
+- 300 seeds per cell gives an FWER s.e. of about 0.007 near 0.013.
+
+### Weaknesses of this slice
+
+- Junk rules cost RW power without breaking FWER: at 1260 bars, 20 near-null rules at rho 0.5 remove a fifth of the
+  true discoveries. Pre-screening the family (Hansen's SPA-style trimming or a studentised statistic) is still not
+  implemented, and it is the natural next test.
+- Only one mixing shape (a rule plus its own independent twin) and two rho levels. A family that mixes many rho
+  levels, or decoys built from other rules, was not tested.
+- Slice 15's other weaknesses stand: one edge shape and cost, B 500 and a fixed block length, no FDR comparison.
+
 ## How to run
 
 ```bash
@@ -831,6 +900,9 @@ python scripts/run_learner_calibration.py              # slice 9 logistic / k-NN
 python scripts/run_logistic_power.py                   # slice 10 logistic leak at n 500 / 20 folds / 240 seeds (~5 min, 8 cores)
 python scripts/run_logistic_n1500.py                   # slice 11 logistic leak at n 1500 / 480 seeds (~6 min, 8 cores)
 python scripts/run_romano_wolf_decoys.py               # slice 16 Romano-Wolf FWER with near-null decoys (~2 min, 8 cores)
+python scripts/run_romano_wolf_partial.py              # slice 17 RW FWER with partly correlated decoys (~4 min, 8 cores)
+python scripts/run_romano_wolf_partial_posthoc.py      # slice 17 post-hoc readings (~1 min, 8 cores)
+python scripts/run_romano_wolf_zero_margin.py          # slice 17 sensitivity: decoys at exactly zero (~5 min, 8 cores)
 python scripts/run_knn_residual.py                     # slice 12 purged k-NN residual at n 500 / 20 folds / 480 seeds (~5 min, 8 cores)
 python scripts/run_acf_residual.py                     # slice 13 replication + two-sided ACF embargo, one cell / 480 seeds (~30 s, 8 cores)
 python scripts/run_romano_wolf_calibration.py          # slice 15 Romano-Wolf stepdown vs reality check (~2 min, 8 cores)
@@ -859,6 +931,8 @@ src/purged_cv/
   learner_calibration.py # slice 9 frozen protocol: purge sufficiency per learner
   logistic_power.py # slice 10 frozen protocol: logistic leak at n 500 / 20 folds
   romano_wolf_decoys.py # slice 16 frozen protocol: RW FWER with near-null decoys
+  romano_wolf_partial.py # slice 17 frozen protocol: RW FWER with partly correlated near-null decoys
+  romano_wolf_partial_posthoc.py # slice 17 post-hoc readings
   metrics.py    # naive vs purged comparison
 scripts/run_purged_cv_slice.py
 scripts/run_overfitting_diagnostics.py
