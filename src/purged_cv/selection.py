@@ -396,6 +396,12 @@ def walk_forward_select(
     }
 
 
+# Slice 18 (2026-12-08): SPA_c trimming before the Romano-Wolf stepdown ships ON in run_selection_diagnostics
+# because the frozen H1 (trimmed FWER <= 0.063 in 16 cells: max 0.033) and H2 (trimmed-with-decoys power
+# >= 0.8x plain-without in 8 cells: min 0.854) both passed on seeds 12900-13199 (romano_wolf_spa).
+RW_SPA_TRIM = True
+
+
 @dataclass
 class SelectionDiagnostics:
     phi: float
@@ -419,6 +425,8 @@ class SelectionDiagnostics:
     max_stat_pvalue: float = float("nan")
     rw_n_rejected: int = -1
     rw_rejected_trials: tuple = ()
+    rw_spa_trim: bool = False
+    rw_n_trimmed: int = 0
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -437,8 +445,10 @@ def run_selection_diagnostics(
     n_partitions: int = 16,
     train_window: int = 504,
     step: int = 63,
+    spa_trim: bool | None = None,
 ) -> SelectionDiagnostics:
-    """Run the full pipeline (see module docstring)."""
+    """Run the full pipeline (see module docstring). ``spa_trim=None`` uses :data:`RW_SPA_TRIM`."""
+    spa_trim = RW_SPA_TRIM if spa_trim is None else bool(spa_trim)
     grid = grid or default_rule_grid()
     r = make_ar_returns(n, phi, vol, seed)
     P = rule_positions(r, grid)
@@ -452,7 +462,8 @@ def run_selection_diagnostics(
     )
     max_p = max_sharpe_pvalue(net[warm:], n_sims=10000, seed=seed)
     # slice 15: Romano-Wolf stepdown names every rule that beats luck at FWER 5% (B = 500, mean block 10)
-    rw = romano_wolf_stepdown(net[warm:], n_boot=500, mean_block=10.0, seed=seed)
+    # slice 18: Hansen SPA_c trimming of clearly poor rules before the stepdown (ON: H1 and H2 passed)
+    rw = romano_wolf_stepdown(net[warm:], n_boot=500, mean_block=10.0, seed=seed, spa_trim=spa_trim)
     pbo = probability_of_backtest_overfitting(net[warm:], n_partitions=n_partitions)
     wf = walk_forward_select(r, P, cost_bps, train_window, step)
     ann = np.sqrt(252.0)
@@ -478,6 +489,8 @@ def run_selection_diagnostics(
         max_stat_pvalue=max_p,
         rw_n_rejected=rw["n_rejected"],
         rw_rejected_trials=tuple(tuple(grid[j]) for j in np.flatnonzero(rw["rejected"])),
+        rw_spa_trim=spa_trim,
+        rw_n_trimmed=int(rw["trimmed"].sum()),
     )
 
 
