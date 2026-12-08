@@ -81,3 +81,79 @@ def call(fwer_cells: dict, power_cells: dict) -> dict:
     h1 = bool(len(fwer_cells) == n_fwer and all(v <= FWER_CAP for v in fwer_cells.values()))
     h2 = bool(len(power_cells) == n_pow and all(v >= POWER_RATIO for v in power_cells.values()))
     return {"H1": h1, "H2": h2, "spa_trim_in_diagnostics": "ON" if (h1 and h2) else "OFF"}
+
+
+# ---------------------------------------------------------------------------
+# The run (written after the protocol above was committed; nothing in it changes a frozen choice).
+
+def _rw(X: np.ndarray, seed: int, spa: bool) -> dict:
+    from purged_cv.bootstrap import romano_wolf_stepdown
+    from purged_cv.romano_wolf_calibration import ALPHA, MEAN_BLOCK, N_BOOT
+
+    return romano_wolf_stepdown(X, n_boot=N_BOOT, mean_block=MEAN_BLOCK, seed=seed, alpha=ALPHA, spa_trim=spa)
+
+
+def _score(rw: dict, truth: np.ndarray, k: int) -> dict:
+    rej = rw["rejected"]
+    return {"true": int((rej & truth).sum()), "false": int((rej & ~truth).sum()),
+            "false_decoys": int(rej[k:].sum()), "trimmed": int(rw["trimmed"].sum()),
+            "trimmed_decoys": int(rw["trimmed"][k:].sum())}
+
+
+def one_seed(n: int, returns: str, seed: int) -> dict:
+    """phi 0.1: plain / trimmed, without decoys and with partial decoys at each rho; phi 0: plain / trimmed."""
+    from purged_cv.romano_wolf_calibration import _net, true_edges
+    from purged_cv.romano_wolf_partial import INDEPENDENT_OFFSET, with_partial_decoys
+
+    _, _, M = _net(returns, PHI, n, seed)
+    _, _, M_ind = _net(returns, PHI, n, seed + INDEPENDENT_OFFSET)
+    truth = np.array(true_edges(returns, PHI))
+    k = M.shape[1]
+    out: dict = {"seed": seed}
+    for spa in (False, True):
+        tag = "spa" if spa else "plain"
+        out[f"base_{tag}"] = _score(_rw(M, seed, spa), truth, k)
+        for rho in RHOS:
+            X, tr = with_partial_decoys(M, M_ind, returns, rho)
+            out[f"rho{rho}_{tag}"] = _score(_rw(X, seed, spa), tr, k)
+    _, _, M0 = _net(returns, 0.0, n, seed)
+    none = np.zeros(M0.shape[1], dtype=bool)
+    for spa in (False, True):
+        out[f"phi0_{'spa' if spa else 'plain'}"] = _score(_rw(M0, seed, spa), none, M0.shape[1])
+    return out
+
+
+def run_job(job):
+    n, returns, seed = job
+    return (n, returns), one_seed(n, returns, seed)
+
+
+KEYS = ("base", "rho0.5", "rho0.9", "phi0")
+
+
+def summarize(rows: list[dict]) -> dict:
+    """Per (n, returns): FWER / mean true / mean trimmed for every arm, and the H2 ratios."""
+    k = len(rows)
+    out: dict = {"n_seeds": k}
+    for key in KEYS:
+        for tag in ("plain", "spa"):
+            xs = [r[f"{key}_{tag}"] for r in rows]
+            f = float(np.mean([x["false"] > 0 for x in xs]))
+            out[f"{key}_{tag}"] = {"fwer": f, "fwer_se": float(np.sqrt(f * (1 - f) / k)),
+                                   "mean_true": float(np.mean([x["true"] for x in xs])),
+                                   "mean_trimmed": float(np.mean([x["trimmed"] for x in xs])),
+                                   "mean_trimmed_decoys": float(np.mean([x["trimmed_decoys"] for x in xs])),
+                                   "false_seeds": [r["seed"] for r, x in zip(rows, xs) if x["false"] > 0]}
+    base = out["base_plain"]["mean_true"]
+    for rho in RHOS:
+        for tag in ("plain", "spa"):
+            v = out[f"rho{rho}_{tag}"]["mean_true"]
+            out[f"ratio_rho{rho}_{tag}"] = v / base if base > 0 else float("nan")
+    return out
+
+
+def cells_for_call(summ: dict) -> tuple[dict, dict]:
+    """``summ`` maps (n, returns) -> summarize(); returns the two dicts :func:`call` takes."""
+    fwer = {(n, r, key): s[f"{key}_spa"]["fwer"] for (n, r), s in summ.items() for key in KEYS}
+    power = {(n, r, rho): s[f"ratio_rho{rho}_spa"] for (n, r), s in summ.items() for rho in RHOS}
+    return fwer, power
