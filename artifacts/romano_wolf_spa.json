@@ -1,0 +1,300 @@
+{
+ "call": {
+  "H1": true,
+  "H2": true,
+  "H3": true,
+  "oos_cells_ok": 4,
+  "spa_in_diagnostics": "ON"
+ },
+ "decoy_cells": [
+  {
+   "base_rc_true": 0.8433333333333334,
+   "base_spa_true": 0.9533333333333334,
+   "decoys_trimmed": 0.8833333333333333,
+   "fwer": 0.01,
+   "fwer_se": 0.005744562646538029,
+   "mirrors_trimmed": 6.536666666666667,
+   "n": 1260,
+   "n_seeds": 300,
+   "power_ratio": 0.8458498023715415,
+   "rc_dec_true": 0.6633333333333333,
+   "rc_fwer": 0.01,
+   "rc_power_ratio": 0.7865612648221343,
+   "returns": "normal",
+   "rho": 0.5,
+   "spa_dec_true": 0.7133333333333334
+  },
+  {
+   "base_rc_true": 0.8433333333333334,
+   "base_spa_true": 0.9533333333333334,
+   "decoys_trimmed": 0.8766666666666667,
+   "fwer": 0.013333333333333334,
+   "fwer_se": 0.006622073078111707,
+   "mirrors_trimmed": 6.536666666666667,
+   "n": 1260,
+   "n_seeds": 300,
+   "power_ratio": 0.9486166007905138,
+   "rc_dec_true": 0.7366666666666667,
+   "rc_fwer": 0.01,
+   "rc_power_ratio": 0.8735177865612648,
+   "returns": "normal",
+   "rho": 0.9,
+   "spa_dec_true": 0.8
+  },
+  {
+   "base_rc_true": 0.62,
+   "base_spa_true": 0.72,
+   "decoys_trimmed": 0.8866666666666667,
+   "fwer": 0.013333333333333334,
+   "fwer_se": 0.006622073078111707,
+   "mirrors_trimmed": 5.8533333333333335,
+   "n": 1260,
+   "n_seeds": 300,
+   "power_ratio": 0.8548387096774194,
+   "rc_dec_true": 0.45,
+   "rc_fwer": 0.006666666666666667,
+   "rc_power_ratio": 0.7258064516129032,
+   "returns": "garch",
+   "rho": 0.5,
+   "spa_dec_true": 0.53
+  },
+  {
+   "base_rc_true": 0.62,
+   "base_spa_true": 0.72,
+   "decoys_trimmed": 0.9133333333333333,
+   "fwer": 0.02666666666666667,
+   "fwer_se": 0.009301533127313934,
+   "mirrors_trimmed": 5.8533333333333335,
+   "n": 1260,
+   "n_seeds": 300,
+   "power_ratio": 0.9731182795698926,
+   "rc_dec_true": 0.5066666666666667,
+   "rc_fwer": 0.023333333333333334,
+   "rc_power_ratio": 0.8172043010752689,
+   "returns": "garch",
+   "rho": 0.9,
+   "spa_dec_true": 0.6033333333333334
+  },
+  {
+   "base_rc_true": 2.3866666666666667,
+   "base_spa_true": 2.6433333333333335,
+   "decoys_trimmed": 0.98,
+   "fwer": 0.01,
+   "fwer_se": 0.005744562646538029,
+   "mirrors_trimmed": 8.973333333333333,
+   "n": 2520,
+   "n_seeds": 300,
+   "power_ratio": 0.9287709497206704,
+   "rc_dec_true": 2.04,
+   "rc_fwer": 0.01,
+   "rc_power_ratio": 0.8547486033519553,
+   "returns": "normal",
+   "rho": 0.5,
+   "spa_dec_true": 2.216666666666667
+  },
+  {
+   "base_rc_true": 2.3866666666666667,
+   "base_spa_true": 2.6433333333333335,
+   "decoys_trimmed": 0.8566666666666667,
+   "fwer": 0.006666666666666667,
+   "fwer_se": 0.0046983054470813275,
+   "mirrors_trimmed": 8.973333333333333,
+   "n": 2520,
+   "n_seeds": 300,
+   "power_ratio": 0.9664804469273742,
+   "rc_dec_true": 2.1266666666666665,
+   "rc_fwer": 0.006666666666666667,
+   "rc_power_ratio": 0.8910614525139664,
+   "returns": "normal",
+   "rho": 0.9,
+   "spa_dec_true": 2.3066666666666666
+  },
+  {
+   "base_rc_true": 1.4666666666666666,
+   "base_spa_true": 1.6566666666666667,
+   "decoys_trimmed": 0.8833333333333333,
+   "fwer": 0.01,
+   "fwer_se": 0.005744562646538029,
+   "mirrors_trimmed": 8.116666666666667,
+   "n": 2520,
+   "n_seeds": 300,
+   "power_ratio": 0.8818181818181818,
+   "rc_dec_true": 1.19,
+   "rc_fwer": 0.01,
+   "rc_power_ratio": 0.8113636363636364,
+   "returns": "garch",
+   "rho": 0.5,
+   "spa_dec_true": 1.2933333333333332
+  },
+  {
+   "base_rc_true": 1.4666666666666666,
+   "base_spa_true": 1.6566666666666667,
+   "decoys_trimmed": 0.93,
+   "fwer": 0.013333333333333334,
+   "fwer_se": 0.006622073078111707,
+   "mirrors_trimmed": 8.116666666666667,
+   "n": 2520,
+   "n_seeds": 300,
+   "power_ratio": 0.9522727272727274,
+   "rc_dec_true": 1.2666666666666666,
+   "rc_fwer": 0.01,
+   "rc_power_ratio": 0.8636363636363636,
+   "returns": "garch",
+   "rho": 0.9,
+   "spa_dec_true": 1.3966666666666667
+  }
+ ],
+ "expectation": "From 20 dev seeds 13940-13959 (python scripts/run_romano_wolf_spa.py --dev): H2 likely fails. SPA trims about 6-9 of the 20 mirrors and about 1 decoy per seed, and lifts the decoy power ratio at 2520 bars (normal rho 0.5: 0.67 -> 0.79), but at 1260 normal rho 0.5 it gains nothing (0.67 -> 0.67): there the true rules are near the line and the decoys, not the mirrors, set the max. H1 is at risk only through noise (2 of 20 dev seeds false at 2520 normal phi 0 for rc and SPA alike; SPA added one false seed at 1260 normal phi 0 and one at 2520 normal rho 0.5). H3 is at risk: the extra SPA rules are weaker true edges, and the dev SPA book trailed the rc book by 0.06-0.11 OOS Sharpe on normal returns (6 and 15 seeds), passing 2 of 4 cells.",
+ "false_seeds": {
+  "1260-garch-phi0.0": [
+   12907,
+   12965,
+   12976,
+   13051,
+   13084,
+   13090,
+   13112,
+   13132,
+   13155,
+   13187
+  ],
+  "1260-garch-phi0.1": [
+   12907,
+   12944,
+   12965,
+   12976,
+   13051,
+   13084,
+   13090,
+   13117,
+   13155
+  ],
+  "1260-normal-phi0.0": [
+   12925,
+   12936,
+   12946,
+   12963,
+   13050,
+   13078,
+   13107,
+   13134
+  ],
+  "1260-normal-phi0.1": [
+   12925,
+   12936,
+   12955,
+   12977,
+   13044,
+   13159
+  ],
+  "2520-garch-phi0.0": [
+   12956,
+   12958,
+   12972,
+   13014,
+   13045,
+   13084,
+   13092,
+   13093,
+   13189
+  ],
+  "2520-garch-phi0.1": [
+   12907,
+   13014,
+   13075,
+   13084,
+   13117,
+   13189
+  ],
+  "2520-normal-phi0.0": [
+   12925,
+   12963,
+   13008,
+   13052
+  ],
+  "2520-normal-phi0.1": [
+   12977,
+   13044,
+   13140,
+   13168
+  ]
+ },
+ "n_seeds": 300,
+ "null_cells": [
+  {
+   "fwer": 0.02666666666666667,
+   "fwer_se": 0.009301533127313934,
+   "mean_trimmed": 1.92,
+   "n": 1260,
+   "n_seeds": 300,
+   "rc_fwer": 0.02,
+   "returns": "normal",
+   "spa_fwer": 0.02666666666666667
+  },
+  {
+   "fwer": 0.03333333333333333,
+   "fwer_se": 0.010363754503432016,
+   "mean_trimmed": 2.243333333333333,
+   "n": 1260,
+   "n_seeds": 300,
+   "rc_fwer": 0.03,
+   "returns": "garch",
+   "spa_fwer": 0.03333333333333333
+  },
+  {
+   "fwer": 0.013333333333333334,
+   "fwer_se": 0.006622073078111707,
+   "mean_trimmed": 2.3433333333333333,
+   "n": 2520,
+   "n_seeds": 300,
+   "rc_fwer": 0.01,
+   "returns": "normal",
+   "spa_fwer": 0.013333333333333334
+  },
+  {
+   "fwer": 0.03,
+   "fwer_se": 0.009848857801796104,
+   "mean_trimmed": 2.513333333333333,
+   "n": 2520,
+   "n_seeds": 300,
+   "rc_fwer": 0.023333333333333334,
+   "returns": "garch",
+   "spa_fwer": 0.03
+  }
+ ],
+ "oos_cells": [
+  {
+   "n": 1260,
+   "n_oos": 108,
+   "oos_diff_se": 0.010073475712451938,
+   "oos_rc": 0.8807906127986429,
+   "oos_spa": 0.8736371193210173,
+   "returns": "normal"
+  },
+  {
+   "n": 1260,
+   "n_oos": 89,
+   "oos_diff_se": 0.009065803266002306,
+   "oos_rc": 0.6575893171306149,
+   "oos_spa": 0.6612076978286929,
+   "returns": "garch"
+  },
+  {
+   "n": 2520,
+   "n_oos": 221,
+   "oos_diff_se": 0.0033735557364708685,
+   "oos_rc": 1.0026206436723786,
+   "oos_spa": 1.008839821648514,
+   "returns": "normal"
+  },
+  {
+   "n": 2520,
+   "n_oos": 154,
+   "oos_diff_se": 0.005214268259747002,
+   "oos_rc": 0.775889381323733,
+   "oos_spa": 0.7855506827536957,
+   "returns": "garch"
+  }
+ ],
+ "seed_start": 12900
+}
