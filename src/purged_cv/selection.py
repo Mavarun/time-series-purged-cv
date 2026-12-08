@@ -419,11 +419,14 @@ class SelectionDiagnostics:
     max_stat_pvalue: float = float("nan")
     rw_n_rejected: int = -1
     rw_rejected_trials: tuple = ()
+    spa_n_rejected: int = -1
+    spa_rejected_trials: tuple = ()
 
     def to_dict(self) -> dict:
         d = asdict(self)
         d["best_trial"] = list(self.best_trial)
         d["rw_rejected_trials"] = [list(t) for t in self.rw_rejected_trials]
+        d["spa_rejected_trials"] = [list(t) for t in self.spa_rejected_trials]
         return d
 
 
@@ -453,6 +456,8 @@ def run_selection_diagnostics(
     max_p = max_sharpe_pvalue(net[warm:], n_sims=10000, seed=seed)
     # slice 15: Romano-Wolf stepdown names every rule that beats luck at FWER 5% (B = 500, mean block 10)
     rw = romano_wolf_stepdown(net[warm:], n_boot=500, mean_block=10.0, seed=seed)
+    # slice 18: the same stepdown with SPA-style trimming of clearly poor rules (H1-H3 passed; same bootstrap seed)
+    spa = romano_wolf_stepdown(net[warm:], n_boot=500, mean_block=10.0, seed=seed, recentre="spa")
     pbo = probability_of_backtest_overfitting(net[warm:], n_partitions=n_partitions)
     wf = walk_forward_select(r, P, cost_bps, train_window, step)
     ann = np.sqrt(252.0)
@@ -478,6 +483,8 @@ def run_selection_diagnostics(
         max_stat_pvalue=max_p,
         rw_n_rejected=rw["n_rejected"],
         rw_rejected_trials=tuple(tuple(grid[j]) for j in np.flatnonzero(rw["rejected"])),
+        spa_n_rejected=spa["n_rejected"],
+        spa_rejected_trials=tuple(tuple(grid[j]) for j in np.flatnonzero(spa["rejected"])),
     )
 
 

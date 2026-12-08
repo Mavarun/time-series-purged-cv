@@ -108,3 +108,16 @@ def test_spa_pure_null_rarely_rejects():
     hits = sum(romano_wolf_stepdown(_panel(T=500, N=10, seed=s), n_boot=200, seed=s, recentre="spa")["n_rejected"] > 0
                for s in range(40))
     assert hits <= 6
+
+
+def test_selection_diagnostics_report_spa_discoveries():
+    # slice 18 shipped the SPA-trimmed stepdown ON beside the rc counts; it can only add rules on the same seed
+    from purged_cv.selection import run_selection_diagnostics
+
+    for phi, seed in ((0.1, 12000), (0.0, 0)):
+        d = run_selection_diagnostics(n=2520 if phi else 1260, phi=phi, cost_bps=2.0, seed=seed)
+        assert d.spa_n_rejected == len(d.spa_rejected_trials) >= d.rw_n_rejected
+        assert set(d.rw_rejected_trials) <= set(d.spa_rejected_trials)
+        assert isinstance(d.to_dict()["spa_rejected_trials"], list)
+        if phi:
+            assert all(dr == 1 for _, dr, _ in d.spa_rejected_trials)
