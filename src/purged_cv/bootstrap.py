@@ -19,8 +19,9 @@ null with a resampling one:
 * ``p = (1 + #{V*_b >= V}) / (1 + B)``.
 
 ``mean_block`` is fixed a priori (default 10 bars) rather than tuned on the
-calibration seeds. Hansen's SPA refinement (dropping very poor trials from
-the null) is not implemented.
+calibration seeds. Hansen's SPA_c refinement (re-centring very poor trials so
+they leave the null max) is available in :func:`romano_wolf_stepdown` as
+``spa_trim`` (slice 18; default off).
 """
 
 from __future__ import annotations
@@ -95,6 +96,7 @@ def romano_wolf_stepdown(
     seed: int = 0,
     alpha: float = 0.05,
     chunk: int = 50,
+    spa_trim: bool = False,
 ) -> dict:
     """Romano-Wolf (2005) stepdown on the same stationary-bootstrap null as the reality check.
 
@@ -111,7 +113,13 @@ def romano_wolf_stepdown(
       ``A_i`` the trials ranked ``i..N`` (monotone stepdown).
 
     The first adjusted p-value equals :func:`reality_check_pvalue` exactly.
-    Returns ``{"t": ..., "p_adj": ..., "rejected": bool mask, "n_rejected": int}``.
+
+    ``spa_trim`` (Hansen 2005 SPA_c; stepwise form of Hsu, Hsu & Kuan 2010): trials with
+    ``t_j < -sqrt(2 log log T)`` get ``t_j`` added to their draws, ``D_bj + t_j``, so a clearly
+    poor rule no longer widens the bootstrap max. The offsets are <= 0, so on the same draws the
+    trimmed stepdown rejects a superset of the plain one. ``t_j`` is the iid Sharpe t (no HAC).
+
+    Returns ``{"t": ..., "p_adj": ..., "rejected": bool mask, "n_rejected": int, "trimmed": bool mask}``.
     """
     M = np.asarray(trial_returns, dtype=float)
     if M.ndim != 2 or M.shape[0] < 3:
@@ -127,6 +135,12 @@ def romano_wolf_stepdown(
         b = min(chunk, int(n_boot) - lo)
         idx = stationary_bootstrap_indices(T, b, mean_block, rng)
         D[lo: lo + b] = np.sqrt(T) * (_sharpes(M[idx]) - sr)
+    trimmed = np.zeros(N, dtype=bool)
+    if spa_trim:
+        if T < 16:
+            raise ValueError("spa_trim needs T >= 16")
+        trimmed = t < -np.sqrt(2.0 * np.log(np.log(T)))
+        D = D + np.where(trimmed, t, 0.0)[None, :]
     order = np.argsort(-t, kind="stable")
     # max over the trials ranked i..N, for every i: reverse cumulative max along ranks
     Ds = D[:, order]
@@ -136,4 +150,4 @@ def romano_wolf_stepdown(
     p_adj = np.empty(N)
     p_adj[order] = p_sorted
     rejected = p_adj <= alpha
-    return {"t": t, "p_adj": p_adj, "rejected": rejected, "n_rejected": int(rejected.sum())}
+    return {"t": t, "p_adj": p_adj, "rejected": rejected, "n_rejected": int(rejected.sum()), "trimmed": trimmed}
