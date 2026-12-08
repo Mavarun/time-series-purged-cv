@@ -11,7 +11,7 @@ Z = json.loads((ROOT / "artifacts" / "romano_wolf_zero_margin.json").read_text()
 C = {(c["n"], c["returns"], c["rho"]): c for c in A["cells"]}
 QC = {(c["n"], c["returns"]): c for c in Q["cells"]}
 ZC = {(c["n"], c["returns"], c["rho"]): c for c in Z["cells"]}
-SEC = README[README.index("## Slice 17 (2026-12-06)"): README.index("## How to run")]
+SEC = README[README.index("## Slice 17 (2026-12-06)"): README.index("## Slice 18 (2026-12-08)")]
 FLAT = " ".join(SEC.split())
 L = {"normal": "normal", "garch": "GARCH-t"}
 

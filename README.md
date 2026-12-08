@@ -873,10 +873,90 @@ sensitivity with no call, for slice 16's second weakness. With the decoys at a t
 
 - Junk rules cost RW power without breaking FWER: at 1260 bars, 20 near-null rules at rho 0.5 remove a fifth of the
   true discoveries. Pre-screening the family (Hansen's SPA-style trimming or a studentised statistic) is still not
-  implemented, and it is the natural next test.
+  implemented, and it is the natural next test. (Trimming: slice 18.)
 - Only one mixing shape (a rule plus its own independent twin) and two rho levels. A family that mixes many rho
   levels, or decoys built from other rules, was not tested.
 - Slice 15's other weaknesses stand: one edge shape and cost, B 500 and a fixed block length, no FDR comparison.
+
+## Slice 18 (2026-12-08): Hansen-style trimming of poor rules keeps Romano-Wolf's FWER and wins back the power partial decoys cost
+
+Slice 17's first weakness: 20 near-null rules at rho 0.5 cost RW a fifth of its true discoveries at 1260 bars,
+and pre-screening the family (Hansen's SPA-style trimming) was not implemented. The plain stepdown centres every
+trial's bootstrap draw on its own Sharpe, so clearly bad rules still compete in the bootstrap max and widen it.
+
+### What was added
+
+- `romano_wolf_stepdown(..., spa_trim=True)`: Hansen's (2005) SPA_c re-centring in the stepwise form of Hsu, Hsu
+  & Kuan (2010). A trial with `t_j = sqrt(T) SR_j < -sqrt(2 log log T)` (1.98 at 1170 rows, 2.03 at 2430) gets its
+  own `t_j` added to every bootstrap draw, so it leaves the max. The offsets are <= 0, so on the same draws the
+  trimmed stepdown rejects a superset of the plain one.
+- `romano_wolf_spa` (frozen protocol, committed before the code and before any seed was run): slice 17's grid exactly
+  (phi 0.1, rho 0.5 / 0.9, 1260 / 2520 bars, normal / GARCH-t, B 500, mean block 10, 2 bps, 60-trial family) plus
+  slice 15's 4 all-null phi 0 cells; 300 fresh seeds 12900-13199; plain and trimmed share the bootstrap draws.
+- Calls: **H1** trimmed FWER <= 0.063 in all 16 cells; **H2** trimmed-with-decoys true discoveries >= 0.8x
+  *plain*-without-decoys (slice 17's denominator) in all 8 decoy cells; trimming turns ON in
+  `run_selection_diagnostics` iff both pass.
+- Expectation (no dev run): decoys sit near t -0.24 and are never trimmed, only 3-5 short mirrors are, so H2 would
+  still fail at 1260 bars / rho 0.5 and the call would be OFF.
+
+### Results (`python scripts/run_romano_wolf_spa.py`, ~9 min on 8 cores; `artifacts/romano_wolf_spa.md`)
+
+| returns | bars | arm | FWER plain | FWER trimmed | true rules plain | true rules trimmed | trials trimmed |
+| :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: |
+| normal | 1260 | phi 0.1, no decoys | 0.003 | 0.003 | 0.84 | 0.96 | 6.89 |
+| normal | 1260 | decoys rho 0.5 | 0.010 | 0.010 | 0.66 | 0.72 | 7.86 |
+| normal | 1260 | decoys rho 0.9 | 0.010 | 0.013 | 0.74 | 0.81 | 7.88 |
+| normal | 1260 | phi 0 (all null) | 0.020 | 0.027 | 0.00 | 0.00 | 1.81 |
+| normal | 2520 | phi 0.1, no decoys | 0.000 | 0.000 | 2.39 | 2.66 | 9.36 |
+| normal | 2520 | decoys rho 0.5 | 0.010 | 0.010 | 2.04 | 2.23 | 10.45 |
+| normal | 2520 | decoys rho 0.9 | 0.007 | 0.007 | 2.13 | 2.32 | 10.32 |
+| normal | 2520 | phi 0 (all null) | 0.010 | 0.013 | 0.00 | 0.00 | 2.20 |
+| GARCH-t | 1260 | phi 0.1, no decoys | 0.007 | 0.007 | 0.62 | 0.74 | 6.13 |
+| GARCH-t | 1260 | decoys rho 0.5 | 0.007 | 0.013 | 0.45 | 0.54 | 7.09 |
+| GARCH-t | 1260 | decoys rho 0.9 | 0.023 | 0.027 | 0.51 | 0.61 | 7.11 |
+| GARCH-t | 1260 | phi 0 (all null) | 0.030 | 0.033 | 0.00 | 0.00 | 2.04 |
+| GARCH-t | 2520 | phi 0.1, no decoys | 0.000 | 0.000 | 1.47 | 1.68 | 8.41 |
+| GARCH-t | 2520 | decoys rho 0.5 | 0.010 | 0.010 | 1.19 | 1.31 | 9.40 |
+| GARCH-t | 2520 | decoys rho 0.9 | 0.010 | 0.013 | 1.27 | 1.41 | 9.47 |
+| GARCH-t | 2520 | phi 0 (all null) | 0.023 | 0.030 | 0.00 | 0.00 | 2.32 |
+
+| returns | bars | rho | power ratio, plain with decoys | power ratio, trimmed with decoys (H2) |
+| :--- | ---: | ---: | ---: | ---: |
+| normal | 1260 | 0.5 | 0.787 | 0.854 |
+| normal | 1260 | 0.9 | 0.874 | 0.957 |
+| normal | 2520 | 0.5 | 0.855 | 0.933 |
+| normal | 2520 | 0.9 | 0.891 | 0.973 |
+| GARCH-t | 1260 | 0.5 | 0.726 | 0.871 |
+| GARCH-t | 1260 | 0.9 | 0.817 | 0.989 |
+| GARCH-t | 2520 | 0.5 | 0.811 | 0.891 |
+| GARCH-t | 2520 | 0.9 | 0.864 | 0.961 |
+
+- **H1 passes.** Trimmed FWER is 0.000-0.033 in all 16 cells (worst: GARCH-t 1260 phi 0, 10 of 300 seeds), and
+  trimming never adds more than 2 false-rejection seeds of 300 over the plain stepdown.
+- **H2 passes, so trimming ships ON in `run_selection_diagnostics`** (`RW_SPA_TRIM`; `spa_trim=False` gives the
+  plain stepdown). The trimmed-with-decoys ratio is 0.854-0.989 in all 8 cells. On the same seeds the plain
+  stepdown repeats slice 17's shortfall: 0.726-0.891, below 0.8 at 1260 bars / rho 0.5 (normal 0.787, GARCH-t 0.726).
+- **The expectation was wrong.** 6.1-9.4 of 40 rules are trimmed per seed without decoys, not 3-5, and about one of
+  the 20 decoys is trimmed by noise. Without decoys, trimming lifts true discoveries by 11.6-19.4%.
+- The README's seed-1 diagnostics do not move: phi 0.1 / 2 bps still names 5 rules (9 of 40 trimmed), the nulls
+  still name none.
+
+### Assumptions and limits
+
+- Same synthetic setup as slices 15-17: AR(1) normal and GARCH-t returns, one 40-rule grid, 2 bps, B 500, one block
+  length; decoys are built, not found. 300 seeds give an FWER s.e. of about 0.010 near 0.03.
+- `t_j` is the iid Sharpe t of the existing stepdown, not a HAC-studentised one, so the trimming threshold is only
+  approximately Hansen's for serially dependent rules.
+
+### Weaknesses of this slice
+
+- H2 compares with the *plain* stepdown, so part of the "recovered" power is trimming's general lift. Against its
+  own no-decoy power the trimmed stepdown still loses 12.8-27.0% to the decoys, and more than 20% in 3 of 8 cells
+  (1260 normal and GARCH-t at rho 0.5, 2520 GARCH-t at rho 0.5). Near-null decoys are not poor, so no trimming rule
+  can remove them; a studentised statistic or an FDR procedure is the next comparison.
+- The phi 0 FWER is the tightest place (0.013-0.033 trimmed vs 0.010-0.030 plain): still under 5%, but it is where
+  a looser threshold would break first. The threshold was fixed, not varied.
+- Slice 15-17's other weaknesses stand: one edge shape and cost, B 500, a fixed block length, two rho levels.
 
 ## How to run
 
@@ -903,6 +983,7 @@ python scripts/run_romano_wolf_decoys.py               # slice 16 Romano-Wolf FW
 python scripts/run_romano_wolf_partial.py              # slice 17 RW FWER with partly correlated decoys (~4 min, 8 cores)
 python scripts/run_romano_wolf_partial_posthoc.py      # slice 17 post-hoc readings (~1 min, 8 cores)
 python scripts/run_romano_wolf_zero_margin.py          # slice 17 sensitivity: decoys at exactly zero (~5 min, 8 cores)
+python scripts/run_romano_wolf_spa.py                  # slice 18 SPA_c trimming before the RW stepdown (~9 min, 8 cores)
 python scripts/run_knn_residual.py                     # slice 12 purged k-NN residual at n 500 / 20 folds / 480 seeds (~5 min, 8 cores)
 python scripts/run_acf_residual.py                     # slice 13 replication + two-sided ACF embargo, one cell / 480 seeds (~30 s, 8 cores)
 python scripts/run_romano_wolf_calibration.py          # slice 15 Romano-Wolf stepdown vs reality check (~2 min, 8 cores)
@@ -920,7 +1001,7 @@ src/purged_cv/
   sharpe.py     # PSR, deflated Sharpe, min track record length,
                 # effective N of correlated trials, max-statistic p-value
   calibration.py# null false-positive / edge power of selection hurdles
-  bootstrap.py  # stationary bootstrap, White's reality check p-value, Romano-Wolf stepdown
+  bootstrap.py  # stationary bootstrap, White's reality check p-value, Romano-Wolf stepdown (optional SPA_c trim)
   leakage.py    # naive vs purged vs CPCV on autocorrelated null labels
   selection.py  # best-of-N rule selection with costs: DSR, PBO, walk-forward,
                 # causal vol, shrinkage / EB / turnover scores, sqrt impact
@@ -933,6 +1014,7 @@ src/purged_cv/
   romano_wolf_decoys.py # slice 16 frozen protocol: RW FWER with near-null decoys
   romano_wolf_partial.py # slice 17 frozen protocol: RW FWER with partly correlated near-null decoys
   romano_wolf_partial_posthoc.py # slice 17 post-hoc readings
+  romano_wolf_spa.py # slice 18 frozen protocol: Hansen SPA_c trimming before the RW stepdown
   metrics.py    # naive vs purged comparison
 scripts/run_purged_cv_slice.py
 scripts/run_overfitting_diagnostics.py
@@ -962,6 +1044,8 @@ tests/
 - White, H. (2000). A Reality Check for Data Snooping. *Econometrica* 68(5). (Max-statistic test: Gaussian approximation in slice 4, stationary bootstrap in slice 5.)
 - Politis, D. N., Romano, J. P. (1994). The Stationary Bootstrap. *JASA* 89(428).
 - Romano, J. P., Wolf, M. (2005). Stepwise Multiple Testing as Formalized Data Snooping. *Econometrica* 73(4).
+- Hansen, P. R. (2005). A Test for Superior Predictive Ability. *Journal of Business & Economic Statistics* 23(4).
+- Hsu, P.-H., Hsu, Y.-C., Kuan, C.-M. (2010). Testing the predictive ability of technical analysis using a new stepwise test without data snooping bias. *Journal of Empirical Finance* 17(3).
 - Bollerslev, T. (1986). Generalized Autoregressive Conditional Heteroskedasticity. *Journal of Econometrics* 31(3).
 - Efron, B., Morris, C. (1973). Stein's estimation rule and its competitors: an empirical Bayes approach. *JASA* 68(341).
 - Synthetic data: in-process AR(1). Optional bars: Yahoo Finance via `yfinance`.
