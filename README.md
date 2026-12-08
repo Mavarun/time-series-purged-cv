@@ -117,7 +117,7 @@ Reproduce: `python scripts/run_selector_ablation.py` (offline, seeded).
 
 - Everything is synthetic. No market data is used in tests, so these are method checks, not evidence of any tradable edge.
 - **Cross-sectional DSR over-deflates mirrored grids.** Long/short mirror images of a real edge inflate the cross-trial Sharpe variance, so the paper's default variance rejects a genuine strategy (0.045 above). The null-variance DSR is reported alongside, and a test pins this behaviour. Slice 4 adds correlation-aware trial counts. The simulated null still assumes Gaussian, homoskedastic Sharpe errors, and it estimates the trial correlation from the same sample it tests.
-- The max-statistic test checks whether the *best* trial beats luck. Slice 15 adds a Romano-Wolf stepdown (FWER across all winners, 2.3-3.4x the discoveries at the same false rate); slices 16-17 show it keeps FWER with near-null rules that track the real ones exactly or partly, but partly correlated junk rules cost up to 23% of its power at 1260 bars. FDR control and Hansen's SPA trimming are still not implemented.
+- The max-statistic test checks whether the *best* trial beats luck. Slice 15 adds a Romano-Wolf stepdown (FWER across all winners, 2.3-3.4x the discoveries at the same false rate); slices 16-17 show it keeps FWER with near-null rules that track the real ones exactly or partly, but partly correlated junk rules cost up to 23% of its power at 1260 bars. Slice 18 adds Hansen's SPA-style trimming (`recentre="spa"`), which wins most of that back (0.846-0.973 of the no-decoy discoveries) at FWER 0.007-0.033 and ships ON beside the rc count. FDR control and a studentised statistic are still not implemented.
 - The PBO metric is per-period Sharpe on equal contiguous blocks. Leftover rows are dropped, and S=16 means 12,870 splits (~2 s).
 - Leakage results average 3 seeds because overlapping labels leave only ~n/h independent observations. Single-seed fold scores swing by about ±0.05.
 - **Turnover penalty hurts short-horizon edges, and its null benefit is not significant.** Over 20 seeds (slice 4) the null gain is within one s.e. It is available but not the walk-forward default.
@@ -878,6 +878,75 @@ sensitivity with no call, for slice 16's second weakness. With the decoys at a t
   levels, or decoys built from other rules, was not tested.
 - Slice 15's other weaknesses stand: one edge shape and cost, B 500 and a fixed block length, no FDR comparison.
 
+## Slice 18 (2026-12-08): SPA-style trimming wins back the power that junk rules cost Romano-Wolf
+
+Slice 17's first weakness: 20 partly correlated near-null rules kept RW's FWER but cost a fifth of the true
+discoveries at 1260 bars and rho 0.5. RW uses the least-favourable null, so every trial widens the bootstrap max,
+including the 20 short mirrors whose Sharpes are clearly negative. Hansen's (2005) SPA re-centring lets clearly
+poor trials keep their own negative mean in the null.
+
+### What was added
+
+- `bootstrap.romano_wolf_stepdown(..., recentre="spa")` (stepwise form: Hsu, Hsu & Kuan 2010). A trial whose
+  studentised statistic `t_j / omega_j` (omega = bootstrap s.d. of its centred draws) is below `-sqrt(2 log log T)`
+  (1.98 at 1260 bars, 2.03 at 2520) is not re-centred, so it drops out of the max. Every draw is at most the rc
+  draw, so on the same seed SPA rejects everything rc rejects. The default stays `"rc"`.
+- `romano_wolf_spa` (frozen protocol, pushed before the run): slice 17's decoys exactly (rho 0.5 / 0.9) plus 4
+  phi-0 null cells, rc and SPA on the same bootstrap seed, 300 fresh seeds 12900-13199, slice 15's settings.
+  Stated before the run: the decoys sit about -0.24 *sample* s.e. below zero, far above the trimming line, so
+  any gain has to come from dropping the mirrors.
+- Calls: **H1** SPA FWER <= 0.063 in all 12 cells; **H2** SPA true discoveries *with* decoys >= 0.8x rc's
+  *without* decoys in all 8 decoy cells (slice 17's bar); **H3** the SPA set's equal-weight book has OOS net
+  Sharpe (2 bps, fresh continuation) >= the rc book's minus 0.02 in >= 3 of 4 phi 0.1 cells. Ship SPA counts
+  into `run_selection_diagnostics` only if all three pass.
+- Expectation (20 dev seeds 13940-13959): H2 likely fails, with no gain at 1260 normal rho 0.5; H3 at risk.
+
+### Results (`python scripts/run_romano_wolf_spa.py`, ~10 min on 8 cores; `artifacts/romano_wolf_spa.md`)
+
+| returns | bars | rho | SPA FWER | rc FWER | true rules: rc no decoys / rc decoys / SPA decoys | rc ratio | SPA ratio | mirrors / decoys trimmed |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| normal | 1260 | 0.5 | 0.010 | 0.010 | 0.84 / 0.66 / 0.71 | 0.787 | 0.846 | 6.5 / 0.88 |
+| normal | 1260 | 0.9 | 0.013 | 0.010 | 0.84 / 0.74 / 0.80 | 0.874 | 0.949 | 6.5 / 0.88 |
+| normal | 2520 | 0.5 | 0.010 | 0.010 | 2.39 / 2.04 / 2.22 | 0.855 | 0.929 | 9.0 / 0.98 |
+| normal | 2520 | 0.9 | 0.007 | 0.007 | 2.39 / 2.13 / 2.31 | 0.891 | 0.966 | 9.0 / 0.86 |
+| GARCH-t | 1260 | 0.5 | 0.013 | 0.007 | 0.62 / 0.45 / 0.53 | 0.726 | 0.855 | 5.9 / 0.89 |
+| GARCH-t | 1260 | 0.9 | 0.027 | 0.023 | 0.62 / 0.51 / 0.60 | 0.817 | 0.973 | 5.9 / 0.91 |
+| GARCH-t | 2520 | 0.5 | 0.010 | 0.010 | 1.47 / 1.19 / 1.29 | 0.811 | 0.882 | 8.1 / 0.88 |
+| GARCH-t | 2520 | 0.9 | 0.013 | 0.010 | 1.47 / 1.27 / 1.40 | 0.864 | 0.952 | 8.1 / 0.93 |
+
+Null cells (phi 0, 40 rules): SPA FWER normal 1260 0.027 (rc 0.020); normal 2520 0.013 (rc 0.010); GARCH-t 1260 0.033 (rc 0.030); GARCH-t 2520 0.030 (rc 0.023).
+
+OOS, no decoys (seeds where rc rejects, annualised net Sharpe at 2 bps, rc book vs SPA book): normal 1260: 0.881 vs 0.874 (108 seeds); normal 2520: 1.003 vs 1.009 (221 seeds); GARCH-t 1260: 0.658 vs 0.661 (89 seeds); GARCH-t 2520: 0.776 vs 0.786 (154 seeds).
+
+- **H1 passes.** SPA FWER is 0.007-0.033 across all 12 cells. On the same seed it can only add rejections, and it
+  adds at most 2 false seeds of 300 in any cell (worst: 1260 GARCH-t null, 0.033 vs rc 0.030).
+- **H2 passes in 8 of 8 cells.** With decoys SPA keeps 0.846-0.973 of rc's no-decoy discoveries. Without SPA, the
+  slice 17 failure replicates on these fresh seeds (rc ratio 0.787 normal and 0.726 GARCH-t at 1260 rho 0.5).
+- **H3 passes in 4 of 4 cells.** The extra SPA rules are true-edge (long momentum) rules that the rc stepdown just
+  missed; the OOS books are level (differences of 0.01 Sharpe or less).
+- **Shipped ON:** `run_selection_diagnostics` reports `spa_n_rejected` / `spa_rejected_trials`, and the
+  overfitting table has an "RW-SPA rules" column (5 rules at phi 0.1 / 2 bps, the same as rc). Nothing else changed.
+- The expectation was wrong: 20 dev seeds made 1260 normal rho 0.5 look hopeless (0.67 -> 0.67); on 300 seeds SPA
+  lifts it from 0.787 to 0.846. As stated before the run, the gain comes from the mirrors (5.9-9.0 trimmed per
+  seed) rather than the decoys (under 1 per seed). So it is a general power gain, about 11-16% more true rules
+  without any decoys, that happens to cover the decoys' cost; it does not remove junk rules near zero.
+
+### Assumptions and limits
+
+- Same synthetic AR(1) design as slices 15-17: one 40-rule grid, one cost (2 bps), B 500, one block length.
+- The trimming line is Hansen's asymptotic choice. It was not tuned, and at 1,260-2,520 bars it only removes
+  rules more than about 2 s.e. below zero.
+
+### Weaknesses of this slice
+
+- Trimming cannot remove junk rules that sit near zero: the decoys still cost SPA 13-26% of its *own* no-decoy
+  discoveries. H2 passes because SPA's baseline is higher, not because the decoys stop hurting. A family with no
+  clearly poor rules would get nothing from it.
+- SPA's FWER is a little higher than rc's in 8 of 12 cells (at most +0.007). This is within the cap here, but
+  with many rules just under the line the gap could grow; that was not tested.
+- Slice 15-17 weaknesses stand: one edge shape and cost, B 500, a fixed block length, no FDR comparison, no
+  studentised statistic beyond the Sharpe itself.
+
 ## How to run
 
 ```bash
@@ -903,6 +972,7 @@ python scripts/run_romano_wolf_decoys.py               # slice 16 Romano-Wolf FW
 python scripts/run_romano_wolf_partial.py              # slice 17 RW FWER with partly correlated decoys (~4 min, 8 cores)
 python scripts/run_romano_wolf_partial_posthoc.py      # slice 17 post-hoc readings (~1 min, 8 cores)
 python scripts/run_romano_wolf_zero_margin.py          # slice 17 sensitivity: decoys at exactly zero (~5 min, 8 cores)
+python scripts/run_romano_wolf_spa.py                  # slice 18 SPA-trimmed RW vs rc, with partial decoys (~10 min, 8 cores)
 python scripts/run_knn_residual.py                     # slice 12 purged k-NN residual at n 500 / 20 folds / 480 seeds (~5 min, 8 cores)
 python scripts/run_acf_residual.py                     # slice 13 replication + two-sided ACF embargo, one cell / 480 seeds (~30 s, 8 cores)
 python scripts/run_romano_wolf_calibration.py          # slice 15 Romano-Wolf stepdown vs reality check (~2 min, 8 cores)
@@ -920,7 +990,7 @@ src/purged_cv/
   sharpe.py     # PSR, deflated Sharpe, min track record length,
                 # effective N of correlated trials, max-statistic p-value
   calibration.py# null false-positive / edge power of selection hurdles
-  bootstrap.py  # stationary bootstrap, White's reality check p-value, Romano-Wolf stepdown
+  bootstrap.py  # stationary bootstrap, White's reality check p-value, Romano-Wolf stepdown (rc / SPA re-centring)
   leakage.py    # naive vs purged vs CPCV on autocorrelated null labels
   selection.py  # best-of-N rule selection with costs: DSR, PBO, walk-forward,
                 # causal vol, shrinkage / EB / turnover scores, sqrt impact
@@ -933,6 +1003,7 @@ src/purged_cv/
   romano_wolf_decoys.py # slice 16 frozen protocol: RW FWER with near-null decoys
   romano_wolf_partial.py # slice 17 frozen protocol: RW FWER with partly correlated near-null decoys
   romano_wolf_partial_posthoc.py # slice 17 post-hoc readings
+  romano_wolf_spa.py # slice 18 frozen protocol: SPA-trimmed RW vs the least-favourable null
   metrics.py    # naive vs purged comparison
 scripts/run_purged_cv_slice.py
 scripts/run_overfitting_diagnostics.py
@@ -962,6 +1033,8 @@ tests/
 - White, H. (2000). A Reality Check for Data Snooping. *Econometrica* 68(5). (Max-statistic test: Gaussian approximation in slice 4, stationary bootstrap in slice 5.)
 - Politis, D. N., Romano, J. P. (1994). The Stationary Bootstrap. *JASA* 89(428).
 - Romano, J. P., Wolf, M. (2005). Stepwise Multiple Testing as Formalized Data Snooping. *Econometrica* 73(4).
+- Hansen, P. R. (2005). A Test for Superior Predictive Ability. *Journal of Business & Economic Statistics* 23(4).
+- Hsu, P.-H., Hsu, Y.-C., Kuan, C.-M. (2010). Testing the Predictive Ability of Technical Analysis Using a New Stepwise Test without Data Snooping Bias. *Journal of Empirical Finance* 17(3).
 - Bollerslev, T. (1986). Generalized Autoregressive Conditional Heteroskedasticity. *Journal of Econometrics* 31(3).
 - Efron, B., Morris, C. (1973). Stein's estimation rule and its competitors: an empirical Bayes approach. *JASA* 68(341).
 - Synthetic data: in-process AR(1). Optional bars: Yahoo Finance via `yfinance`.

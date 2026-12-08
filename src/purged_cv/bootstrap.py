@@ -19,8 +19,9 @@ null with a resampling one:
 * ``p = (1 + #{V*_b >= V}) / (1 + B)``.
 
 ``mean_block`` is fixed a priori (default 10 bars) rather than tuned on the
-calibration seeds. Hansen's SPA refinement (dropping very poor trials from
-the null) is not implemented.
+calibration seeds. Hansen's (2005) SPA refinement (dropping very poor trials
+from the null) is available in :func:`romano_wolf_stepdown` as
+``recentre="spa"`` (slice 18); the default stays the least-favourable null.
 """
 
 from __future__ import annotations
@@ -95,6 +96,7 @@ def romano_wolf_stepdown(
     seed: int = 0,
     alpha: float = 0.05,
     chunk: int = 50,
+    recentre: str = "rc",
 ) -> dict:
     """Romano-Wolf (2005) stepdown on the same stationary-bootstrap null as the reality check.
 
@@ -111,13 +113,24 @@ def romano_wolf_stepdown(
       ``A_i`` the trials ranked ``i..N`` (monotone stepdown).
 
     The first adjusted p-value equals :func:`reality_check_pvalue` exactly.
-    Returns ``{"t": ..., "p_adj": ..., "rejected": bool mask, "n_rejected": int}``.
+
+    ``recentre="spa"`` applies Hansen's (2005) consistent re-centring (the stepwise form is
+    Hsu, Hsu & Kuan 2010): a trial whose studentised statistic ``t_j / omega_j`` is below
+    ``-sqrt(2 log log T)`` (``omega_j`` = bootstrap s.d. of its centred draws) keeps its own
+    negative mean in the null, ``D_bj = sqrt(T) SR*_bj``, so clearly poor trials stop widening
+    the bootstrap max. Every draw is then <= the ``"rc"`` draw, so ``"spa"`` adjusted p-values are
+    never larger and it rejects at least what ``"rc"`` rejects on the same seed. Near-zero trials
+    are *not* trimmed (the threshold is about -2 sample s.e. at 1,000-2,500 bars).
+
+    Returns ``{"t": ..., "p_adj": ..., "rejected": bool mask, "n_rejected": int, "trimmed": bool mask}``.
     """
     M = np.asarray(trial_returns, dtype=float)
     if M.ndim != 2 or M.shape[0] < 3:
         raise ValueError("trial_returns must be a (T >= 3, N) matrix")
     if not 0.0 < alpha < 1.0:
         raise ValueError("alpha must be in (0, 1)")
+    if recentre not in ("rc", "spa"):
+        raise ValueError("recentre must be 'rc' or 'spa'")
     T, N = M.shape
     sr = _sharpes(M)
     t = np.sqrt(T) * sr
@@ -127,6 +140,12 @@ def romano_wolf_stepdown(
         b = min(chunk, int(n_boot) - lo)
         idx = stationary_bootstrap_indices(T, b, mean_block, rng)
         D[lo: lo + b] = np.sqrt(T) * (_sharpes(M[idx]) - sr)
+    trimmed = np.zeros(N, dtype=bool)
+    if recentre == "spa":
+        omega = D.std(axis=0, ddof=1)
+        z = np.divide(t, omega, out=np.zeros_like(t), where=omega > 0)
+        trimmed = z < -spa_threshold(T)
+        D = D + np.where(trimmed, t, 0.0)[None, :]
     order = np.argsort(-t, kind="stable")
     # max over the trials ranked i..N, for every i: reverse cumulative max along ranks
     Ds = D[:, order]
@@ -136,4 +155,11 @@ def romano_wolf_stepdown(
     p_adj = np.empty(N)
     p_adj[order] = p_sorted
     rejected = p_adj <= alpha
-    return {"t": t, "p_adj": p_adj, "rejected": rejected, "n_rejected": int(rejected.sum())}
+    return {"t": t, "p_adj": p_adj, "rejected": rejected, "n_rejected": int(rejected.sum()), "trimmed": trimmed}
+
+
+def spa_threshold(T: int) -> float:
+    """Hansen's (2005) trimming threshold ``sqrt(2 log log T)`` on the studentised statistic."""
+    if T < 16:
+        raise ValueError("T must be >= 16 for log log T > 0")
+    return float(np.sqrt(2.0 * np.log(np.log(T))))
