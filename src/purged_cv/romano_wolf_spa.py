@@ -1,0 +1,83 @@
+"""Slice 18 protocol: does Hansen-style trimming of poor rules recover the power partial decoys cost Romano-Wolf? (frozen 2026-12-08)
+
+Slice 17 kept Romano-Wolf ON (FWER 0.003-0.013 with 20 partly-correlated near-null decoys) but its
+power ratio fell below 0.8x in 2 of 8 cells (1260 bars, rho 0.5: normal 0.785, GARCH-t 0.768). Its
+next step: Hansen's (2005) SPA idea applied before the stepdown, as in the stepwise SPA test of Hsu,
+Hsu & Kuan (2010). The plain stepdown centres every trial's bootstrap draw on its own Sharpe (the
+least-favourable null: every trial at exactly zero), so clearly bad rules still compete in the
+bootstrap max and widen it. SPA_c re-centring adds a trial's own negative statistic back to its draws
+when that statistic is far below zero:
+
+    Z_bj = D_bj + t_j * 1{t_j < -sqrt(2 log log T)},   D_bj = sqrt(T) (SR*_bj - SR_j),  t_j = sqrt(T) SR_j
+
+so a trimmed trial sits |t_j| below the others in every draw and effectively leaves the max. The
+threshold ``sqrt(2 log log T)`` is Hansen's, with T the rows after the 90-bar warm-up (1.98 at 1170, 2.03 at 2430); fixed here, not
+tuned. ``t_j`` is the iid Sharpe t used by the existing stepdown (no HAC correction), so a serially
+dependent rule's t is not exactly studentised - a named limit. The offsets are <= 0, so every tail max
+can only fall: the trimmed stepdown rejects a superset of the plain one on the same draws, and the
+question is purely whether FWER survives the extra rejections.
+
+What it can and cannot trim, said before any run: slice 17's decoys sit -3 *truth* s.e. below zero,
+where the truth s.e. comes from a 200,000-bar draw, so on 1260 bars a decoy's expected t is only
+about -0.24 - decoys are near-null, not poor, and are never trimmed on average. What can be trimmed is
+the short mirror rules with clearly negative net Sharpe (truth t at 1260 bars down to -3.8; about 3-5
+of the 20 sit below -1.98). So any power recovered comes from a lower bootstrap max via the mirrors,
+not from removing decoys.
+
+Grid: slice 17's exactly - phi 0.1; rho in {0.5, 0.9}; n in {1260, 2520} x returns {normal, garch}
+(8 decoy cells, plus the 4 no-decoy cells); B 500, mean block 10, alpha 0.05, 2 bps, 60-trial family
+with decoys. Plus the 4 all-null cells of slice 15 (phi 0, 40 rules, no decoys) because trimming is
+most dangerous when nothing is real. Fresh seeds 12900-13199 (slices 15-17 used 12000-12899; dev seeds
+13900-13939 were used by slices 16-17). The plain and trimmed stepdowns share the bootstrap draws
+(same seed), so every comparison is paired.
+
+Pre-stated calls:
+
+1. **H1 (FWER):** the trimmed stepdown's false-rejection rate is <= 0.063 in all 16 cells (8 decoy
+   cells, 4 phi 0.1 no-decoy cells, 4 phi 0 cells).
+2. **H2 (power recovered):** trimmed-with-decoys mean true discoveries >= 0.8x *plain*-without-decoys
+   (slice 17's denominator) in all 8 decoy cells.
+3. **H3 (reported, no call):** trimmed vs plain mean true discoveries, with and without decoys, and
+   the mean number of trials trimmed per cell.
+4. **Decision:** ``spa_trim`` turns ON in ``run_selection_diagnostics`` iff H1 and H2 both pass;
+   otherwise it stays an opt-in argument of ``romano_wolf_stepdown`` (OFF) and plain RW stays as is.
+
+Expectation written before any seed is run (no dev run; reasoning above): H1 passes, since trimming
+only removes rules many s.e. below zero, though the phi 0 cells are the place it could slip. H2 most
+likely still fails at 1260 bars / rho 0.5: dropping 3-5 of 60 near-independent-of-the-max mirror
+columns should lift the 1260-bar power by a few per cent, not the ~2-4 points of ratio needed, and the
+decoys that cost the power are untouched. So the expected decision is OFF.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from purged_cv.romano_wolf_calibration import FWER_CAP, NS, RETURNS
+
+PHI = 0.1
+RHOS = (0.5, 0.9)
+SEEDS = tuple(range(12900, 13200))
+POWER_RATIO = 0.8
+EXPECTATION = (
+    "No dev run. H1 passes (only rules many s.e. below zero are trimmed; phi 0 is where it could slip). H2 most "
+    "likely still fails at 1260 bars / rho 0.5: the decoys that cost the power have t near -0.24 and are never "
+    "trimmed; only 3-5 short mirrors fall below -sqrt(2 log log T), which should lift power a few per cent, not "
+    "enough. Expected decision: OFF."
+)
+
+
+def spa_threshold(T: int) -> float:
+    """Hansen's (2005) trimming threshold sqrt(2 log log T) on the t scale."""
+    if T < 16:
+        raise ValueError("T must be >= 16 so that log log T > 0 is meaningful")
+    return float(np.sqrt(2.0 * np.log(np.log(T))))
+
+
+def call(fwer_cells: dict, power_cells: dict) -> dict:
+    """``fwer_cells``: 16 cell -> trimmed FWER; ``power_cells``: 8 decoy cell -> trimmed-with / plain-without ratio."""
+    n_fwer = len(NS) * len(RETURNS) * (len(RHOS) + 2)
+    n_pow = len(NS) * len(RETURNS) * len(RHOS)
+    h1 = bool(len(fwer_cells) == n_fwer and all(v <= FWER_CAP for v in fwer_cells.values()))
+    h2 = bool(len(power_cells) == n_pow and all(v >= POWER_RATIO for v in power_cells.values()))
+    return {"H1": h1, "H2": h2, "spa_trim_in_diagnostics": "ON" if (h1 and h2) else "OFF"}
