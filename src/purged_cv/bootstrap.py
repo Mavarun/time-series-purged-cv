@@ -21,7 +21,9 @@ null with a resampling one:
 ``mean_block`` is fixed a priori (default 10 bars) rather than tuned on the
 calibration seeds. Hansen's SPA_c refinement (re-centring very poor trials so
 they leave the null max) is available in :func:`romano_wolf_stepdown` as
-``spa_trim`` (slice 18; default off).
+``spa_trim`` (slice 18; default off). Per-trial bootstrap p-values and Benjamini-Hochberg /
+Benjamini-Yekutieli FDR step-ups on them are :func:`bootstrap_marginal_pvalues` and :func:`fdr_stepup`
+(slice 19).
 """
 
 from __future__ import annotations
@@ -190,3 +192,35 @@ def stepdown_from_draws(
     rejected = p_adj <= alpha
     return {"t": t, "p_adj": p_adj, "rejected": rejected, "n_rejected": int(rejected.sum()), "trimmed": trimmed}
 
+
+def bootstrap_marginal_pvalues(t: np.ndarray, D: np.ndarray) -> np.ndarray:
+    """Per-trial one-sided bootstrap p-values ``(1 + #{D_bj >= t_j}) / (1 + B)`` (slice 19)."""
+    t = np.asarray(t, dtype=float)
+    D = np.asarray(D, dtype=float)
+    return (1 + (D >= t[None, :]).sum(axis=0)) / (1 + D.shape[0])
+
+
+def fdr_stepup(pvalues: np.ndarray, q: float = 0.05, method: str = "bh") -> np.ndarray:
+    """Benjamini-Hochberg (``"bh"``) or Benjamini-Yekutieli (``"by"``) step-up; returns the rejection mask.
+
+    BH rejects the ``k`` smallest p-values for the largest ``k`` with ``p_(k) <= k q / m``; BY replaces
+    ``q`` by ``q / sum_{i <= m} 1/i`` and is valid under any dependence.
+    """
+    p = np.asarray(pvalues, dtype=float)
+    if p.ndim != 1:
+        raise ValueError("pvalues must be 1-d")
+    if not 0.0 < q < 1.0:
+        raise ValueError("q must be in (0, 1)")
+    if method not in ("bh", "by"):
+        raise ValueError("method must be 'bh' or 'by'")
+    m = p.size
+    if m == 0:
+        return np.zeros(0, dtype=bool)
+    qq = q / np.sum(1.0 / np.arange(1, m + 1)) if method == "by" else q
+    order = np.argsort(p, kind="stable")
+    ok = p[order] <= qq * np.arange(1, m + 1) / m
+    rej = np.zeros(m, dtype=bool)
+    if ok.any():
+        k = int(np.flatnonzero(ok).max())
+        rej[order[: k + 1]] = True
+    return rej
