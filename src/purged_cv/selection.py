@@ -401,6 +401,12 @@ def walk_forward_select(
 # >= 0.8x plain-without in 8 cells: min 0.854) both passed on seeds 12900-13199 (romano_wolf_spa).
 RW_SPA_TRIM = True
 
+# Slice 19 (2026-12-09): the stepdown runs on studentised statistics (each trial's t and draws divided by the
+# bootstrap s.d. of its own draws) because the frozen G1 (studentised FWER <= 0.063 in 16 cells: max 0.057)
+# and G2 (>= 1.05x trimmed power in 6 of 8 decoy cells: all 8, min 1.137; >= 0.95x in all 12 phi 0.1 cells)
+# passed on seeds 13200-13499 (romano_wolf_fdr). BH (F2 failed: 2 of 8 cells) is not added.
+RW_STUDENTIZE = True
+
 
 @dataclass
 class SelectionDiagnostics:
@@ -427,6 +433,7 @@ class SelectionDiagnostics:
     rw_rejected_trials: tuple = ()
     rw_spa_trim: bool = False
     rw_n_trimmed: int = 0
+    rw_studentize: bool = False
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -446,9 +453,12 @@ def run_selection_diagnostics(
     train_window: int = 504,
     step: int = 63,
     spa_trim: bool | None = None,
+    studentize: bool | None = None,
 ) -> SelectionDiagnostics:
-    """Run the full pipeline (see module docstring). ``spa_trim=None`` uses :data:`RW_SPA_TRIM`."""
+    """Run the full pipeline (see module docstring). ``spa_trim`` / ``studentize`` ``None`` use
+    :data:`RW_SPA_TRIM` / :data:`RW_STUDENTIZE`."""
     spa_trim = RW_SPA_TRIM if spa_trim is None else bool(spa_trim)
+    studentize = RW_STUDENTIZE if studentize is None else bool(studentize)
     grid = grid or default_rule_grid()
     r = make_ar_returns(n, phi, vol, seed)
     P = rule_positions(r, grid)
@@ -463,7 +473,9 @@ def run_selection_diagnostics(
     max_p = max_sharpe_pvalue(net[warm:], n_sims=10000, seed=seed)
     # slice 15: Romano-Wolf stepdown names every rule that beats luck at FWER 5% (B = 500, mean block 10)
     # slice 18: Hansen SPA_c trimming of clearly poor rules before the stepdown (ON: H1 and H2 passed)
-    rw = romano_wolf_stepdown(net[warm:], n_boot=500, mean_block=10.0, seed=seed, spa_trim=spa_trim)
+    # slice 19: studentised statistics (ON: G1 and G2 passed)
+    rw = romano_wolf_stepdown(net[warm:], n_boot=500, mean_block=10.0, seed=seed, spa_trim=spa_trim,
+                              studentize=studentize)
     pbo = probability_of_backtest_overfitting(net[warm:], n_partitions=n_partitions)
     wf = walk_forward_select(r, P, cost_bps, train_window, step)
     ann = np.sqrt(252.0)
@@ -491,6 +503,7 @@ def run_selection_diagnostics(
         rw_rejected_trials=tuple(tuple(grid[j]) for j in np.flatnonzero(rw["rejected"])),
         rw_spa_trim=spa_trim,
         rw_n_trimmed=int(rw["trimmed"].sum()),
+        rw_studentize=studentize,
     )
 
 
