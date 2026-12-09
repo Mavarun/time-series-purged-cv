@@ -97,6 +97,7 @@ def romano_wolf_stepdown(
     alpha: float = 0.05,
     chunk: int = 50,
     spa_trim: bool = False,
+    studentize: bool = False,
 ) -> dict:
     """Romano-Wolf (2005) stepdown on the same stationary-bootstrap null as the reality check.
 
@@ -119,6 +120,11 @@ def romano_wolf_stepdown(
     poor rule no longer widens the bootstrap max. The offsets are <= 0, so on the same draws the
     trimmed stepdown rejects a superset of the plain one. ``t_j`` is the iid Sharpe t (no HAC).
 
+    ``studentize`` (slice 19; default off): divide each trial's statistic and draws by the bootstrap
+    standard deviation of its own draws, ``s_j = sd_b(D_bj)``, so ``t_j / s_j`` is compared with
+    ``max_j D_bj / s_j`` (Romano & Wolf 2005, studentised, with a block-bootstrap scale). Trimming,
+    when on, then uses the studentised statistic. ``t`` in the result is the statistic actually used.
+
     Returns ``{"t": ..., "p_adj": ..., "rejected": bool mask, "n_rejected": int, "trimmed": bool mask}``.
     """
     M = np.asarray(trial_returns, dtype=float)
@@ -127,14 +133,46 @@ def romano_wolf_stepdown(
     if not 0.0 < alpha < 1.0:
         raise ValueError("alpha must be in (0, 1)")
     T, N = M.shape
+    t, D = centred_draws(M, n_boot=n_boot, mean_block=mean_block, seed=seed, chunk=chunk)
+    return stepdown_from_draws(t, D, T, alpha=alpha, spa_trim=spa_trim, studentize=studentize)
+
+
+def centred_draws(
+    trial_returns: np.ndarray, n_boot: int = 1000, mean_block: float = 10.0, seed: int = 0, chunk: int = 50
+) -> tuple[np.ndarray, np.ndarray]:
+    """``t_j = sqrt(T) SR_j`` and the ``(B, N)`` centred draws ``D_bj = sqrt(T) (SR*_bj - SR_j)``."""
+    M = np.asarray(trial_returns, dtype=float)
+    if M.ndim != 2 or M.shape[0] < 3:
+        raise ValueError("trial_returns must be a (T >= 3, N) matrix")
+    T, N = M.shape
     sr = _sharpes(M)
-    t = np.sqrt(T) * sr
     rng = np.random.default_rng(seed)
     D = np.empty((int(n_boot), N))
     for lo in range(0, int(n_boot), chunk):
         b = min(chunk, int(n_boot) - lo)
         idx = stationary_bootstrap_indices(T, b, mean_block, rng)
         D[lo: lo + b] = np.sqrt(T) * (_sharpes(M[idx]) - sr)
+    return np.sqrt(T) * sr, D
+
+
+def studentized(t: np.ndarray, D: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(t / s, D / s, s)`` with ``s_j = sd_b(D_bj)``; a zero scale (constant column) is left at 1."""
+    s = D.std(axis=0, ddof=1)
+    s = np.where(s > 0, s, 1.0)
+    return t / s, D / s[None, :], s
+
+
+def stepdown_from_draws(
+    t: np.ndarray, D: np.ndarray, T: int, alpha: float = 0.05, spa_trim: bool = False, studentize: bool = False
+) -> dict:
+    """The Romano-Wolf stepdown of :func:`romano_wolf_stepdown` on given statistics and centred draws."""
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be in (0, 1)")
+    t = np.asarray(t, dtype=float)
+    D = np.asarray(D, dtype=float)
+    N = t.shape[0]
+    if studentize:
+        t, D, _ = studentized(t, D)
     trimmed = np.zeros(N, dtype=bool)
     if spa_trim:
         if T < 16:
@@ -151,3 +189,4 @@ def romano_wolf_stepdown(
     p_adj[order] = p_sorted
     rejected = p_adj <= alpha
     return {"t": t, "p_adj": p_adj, "rejected": rejected, "n_rejected": int(rejected.sum()), "trimmed": trimmed}
+
