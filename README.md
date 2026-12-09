@@ -953,10 +953,104 @@ trial's bootstrap draw on its own Sharpe, so clearly bad rules still compete in 
 - H2 compares with the *plain* stepdown, so part of the "recovered" power is trimming's general lift. Against its
   own no-decoy power the trimmed stepdown still loses 12.8-27.0% to the decoys, and more than 20% in 3 of 8 cells
   (1260 normal and GARCH-t at rho 0.5, 2520 GARCH-t at rho 0.5). Near-null decoys are not poor, so no trimming rule
-  can remove them; a studentised statistic or an FDR procedure is the next comparison.
+  can remove them; a studentised statistic or an FDR procedure is the next comparison (done in slice 19:
+  studentising ships ON, BH does not).
 - The phi 0 FWER is the tightest place (0.013-0.033 trimmed vs 0.010-0.030 plain): still under 5%, but it is where
   a looser threshold would break first. The threshold was fixed, not varied.
 - Slice 15-17's other weaknesses stand: one edge shape and cost, B 500, a fixed block length, two rho levels.
+
+## Slice 19 (2026-12-09): a studentised Romano-Wolf stepdown gains 14-42% power over trimmed RW with decoys at FWER <= 0.057 and ships ON; BH-FDR does not clear its power bar
+
+Slice 18's weakness: against its own no-decoy power the trimmed stepdown still lost 12.8-27.0% to near-null decoys,
+and near-null rules are not poor, so no trimming removes them. Its next step was a studentised statistic or an FDR
+procedure. Both are tested here, paired on the same centred stationary-bootstrap draws as the shipped stepdown.
+
+### What was added
+
+- `romano_wolf_stepdown(..., studentize=True)` (via `centred_draws` + `stepdown_from_draws`; the default path is
+  unchanged to the bit): each trial's statistic and draws are divided by `s_j = sd_b(D_bj)`, the bootstrap s.d. of
+  its own centred draws (Romano & Wolf's studentised form with a block-bootstrap scale). Trimming then runs on the
+  studentised t.
+- `bootstrap_marginal_pvalues` and `fdr_stepup` (Benjamini-Hochberg 1995, Benjamini-Yekutieli 2001; checked
+  against `statsmodels.multipletests`).
+- `romano_wolf_fdr` (frozen protocol, committed before any seed): slice 18's 16 cells, B 500, mean block 10, 2 bps,
+  fresh seeds 13200-13499. Calls: **G1** studentised FWER <= 0.063 in all 16 cells; **G2** studentised power
+  >= 1.05x trimmed RW in >= 6 of 8 decoy cells and >= 0.95x in all 12 phi 0.1 cells (switches the diagnostics'
+  stepdown); **F1** BH FDR <= 0.063 in all 16 cells; **F2** BH power >= 1.10x trimmed RW in >= 6 of 8 decoy cells
+  (adds a reported `bh_selected` list next to RW, never replacing it). BY report only.
+- Expectation (no dev run): G2 fails, since one-asset rules should have similar scales, and F2 fails. Both OFF.
+  A 3-seed plumbing smoke on the first fresh seeds ran before the full run; no frozen choice changed.
+
+### Results (`python scripts/run_romano_wolf_fdr.py`, ~10 min on 8 cores; `artifacts/romano_wolf_fdr.md`)
+
+| returns | bars | design | FWER trimmed t | FWER studentised | FDR BH | FWER BH | true trimmed t | true studentised | true BH | true BY |
+| :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| normal | 1260 | phi 0.1, no decoys | 0.003 | 0.003 | 0.000 | 0.000 | 1.04 | 1.30 | 1.36 | 0.11 |
+| normal | 1260 | decoys rho 0.5 | 0.017 | 0.017 | 0.004 | 0.023 | 0.78 | 0.95 | 0.83 | 0.00 |
+| normal | 1260 | decoys rho 0.9 | 0.030 | 0.037 | 0.010 | 0.037 | 0.87 | 1.06 | 0.88 | 0.00 |
+| normal | 1260 | phi 0 (all null) | 0.040 | 0.053 | 0.017 | 0.017 | 0.00 | 0.00 | 0.00 | 0.00 |
+| normal | 2520 | phi 0.1, no decoys | 0.000 | 0.000 | 0.000 | 0.000 | 2.74 | 3.08 | 3.50 | 0.42 |
+| normal | 2520 | decoys rho 0.5 | 0.013 | 0.017 | 0.008 | 0.033 | 2.21 | 2.54 | 2.34 | 0.04 |
+| normal | 2520 | decoys rho 0.9 | 0.010 | 0.020 | 0.007 | 0.040 | 2.38 | 2.70 | 2.34 | 0.08 |
+| normal | 2520 | phi 0 (all null) | 0.020 | 0.020 | 0.003 | 0.003 | 0.00 | 0.00 | 0.00 | 0.00 |
+| GARCH-t | 1260 | phi 0.1, no decoys | 0.003 | 0.003 | 0.000 | 0.000 | 0.92 | 1.25 | 1.17 | 0.03 |
+| GARCH-t | 1260 | decoys rho 0.5 | 0.013 | 0.017 | 0.006 | 0.023 | 0.68 | 0.96 | 0.77 | 0.00 |
+| GARCH-t | 1260 | decoys rho 0.9 | 0.010 | 0.017 | 0.011 | 0.047 | 0.78 | 1.07 | 0.79 | 0.00 |
+| GARCH-t | 1260 | phi 0 (all null) | 0.043 | 0.057 | 0.017 | 0.017 | 0.00 | 0.00 | 0.00 | 0.00 |
+| GARCH-t | 2520 | phi 0.1, no decoys | 0.000 | 0.003 | 0.003 | 0.007 | 2.11 | 2.45 | 2.49 | 0.33 |
+| GARCH-t | 2520 | decoys rho 0.5 | 0.017 | 0.023 | 0.011 | 0.040 | 1.65 | 1.97 | 1.89 | 0.00 |
+| GARCH-t | 2520 | decoys rho 0.9 | 0.010 | 0.017 | 0.011 | 0.047 | 1.78 | 2.15 | 1.89 | 0.00 |
+| GARCH-t | 2520 | phi 0 (all null) | 0.030 | 0.040 | 0.013 | 0.013 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+| returns | bars | design | studentised / trimmed t (G2) | BH / trimmed t (F2) |
+| :--- | ---: | :--- | ---: | ---: |
+| normal | 1260 | phi 0.1, no decoys | 1.247 | 1.304 |
+| normal | 1260 | decoys rho 0.5 | 1.209 | 1.060 |
+| normal | 1260 | decoys rho 0.9 | 1.218 | 1.011 |
+| normal | 2520 | phi 0.1, no decoys | 1.124 | 1.275 |
+| normal | 2520 | decoys rho 0.5 | 1.148 | 1.060 |
+| normal | 2520 | decoys rho 0.9 | 1.137 | 0.986 |
+| GARCH-t | 1260 | phi 0.1, no decoys | 1.360 | 1.276 |
+| GARCH-t | 1260 | decoys rho 0.5 | 1.424 | 1.143 |
+| GARCH-t | 1260 | decoys rho 0.9 | 1.373 | 1.017 |
+| GARCH-t | 2520 | phi 0.1, no decoys | 1.161 | 1.180 |
+| GARCH-t | 2520 | decoys rho 0.5 | 1.194 | 1.145 |
+| GARCH-t | 2520 | decoys rho 0.9 | 1.206 | 1.060 |
+
+- **G1 and G2 pass, so the studentised stepdown ships ON in `run_selection_diagnostics`** (`RW_STUDENTIZE`;
+  `studentize=False` gives slice 18's stepdown). Studentised FWER is 0.000-0.057 in all 16 cells. The worst is
+  GARCH-t 1260 phi 0 at 17 of 300 seeds, and in 3 of 4 all-null cells it sits above trimmed t by at most 4 seeds.
+  Power is 1.137-1.424x trimmed RW in all 8 decoy cells and 1.124-1.360x without decoys.
+- **F1 passes, F2 fails, so `bh_selected` is not added.** BH's FDR is at most 0.017, but its power is 0.986-1.145x
+  trimmed RW with decoys (>= 1.10x in only 2 of 8 cells). Its gain is real only without decoys (1.180-1.304x), and with
+  decoys its FWER reaches 0.047: it controls the FDR, not the FWER. BY rejects almost nothing (0.00-0.16x).
+- **The expectation was wrong on G2.** Scales are not equal (post-hoc below), so the plain max was set by the
+  widest rules.
+- The README's seed-1 diagnostics do not move: phi 0.1 / 2 bps still names the same 5 rules (10 trimmed instead of
+  9), and the null still names none.
+
+### Post-hoc reading (decides nothing; `python scripts/run_romano_wolf_fdr_posthoc.py`, `artifacts/romano_wolf_fdr_posthoc.json`)
+
+- On the first 40 fresh seeds per cell (phi 0.1, no decoys), `s_j` runs 0.92-1.17 (10th-90th percentile).
+  Lookbacks 1-2, where the AR(1) edge lives, sit near 1.00. Long, persistent-position rules (lookback 34-89) sit at
+  1.05-1.07, so they set the plain bootstrap max. Studentising adds 54 rejections over 160 seed-cells, 49 of them
+  at lookback <= 5, and drops 7.
+
+### Assumptions and limits
+
+- Same synthetic setup as slices 15-18: AR(1) normal and GARCH-t returns, one 40-rule grid, 2 bps, B 500, one block
+  length; decoys are built, not found. 300 seeds give an FWER s.e. of about 0.013 near 0.05.
+- `s_j` is estimated from the same 500 draws it rescales, so it carries Monte Carlo noise of its own (about 3% at
+  B 500). A double bootstrap was not run.
+
+### Weaknesses of this slice
+
+- The all-null cells are where the studentised stepdown is tightest: 0.053 (normal 1260) and 0.057 (GARCH-t 1260)
+  against a nominal 0.05 and the 0.063 cap. Shorter samples or a smaller B could push it over; neither was tested.
+- Decoys still cost the studentised stepdown against its own no-decoy power: 0.730-0.879, below 0.8 in 2 of 8 cells.
+  Studentising lifts every arm; it does not remove the near-null decoys' cost.
+- BH was tested on bootstrap marginals at q 0.05 only. Adaptive FDR (Storey) and FDP-exceedance (Romano-Wolf k-FWER)
+  controls are untested.
 
 ## How to run
 
@@ -984,6 +1078,8 @@ python scripts/run_romano_wolf_partial.py              # slice 17 RW FWER with p
 python scripts/run_romano_wolf_partial_posthoc.py      # slice 17 post-hoc readings (~1 min, 8 cores)
 python scripts/run_romano_wolf_zero_margin.py          # slice 17 sensitivity: decoys at exactly zero (~5 min, 8 cores)
 python scripts/run_romano_wolf_spa.py                  # slice 18 SPA_c trimming before the RW stepdown (~9 min, 8 cores)
+python scripts/run_romano_wolf_fdr.py                  # slice 19 studentised RW and BH / BY vs trimmed RW (~10 min, 8 cores)
+python scripts/run_romano_wolf_fdr_posthoc.py          # slice 19 post-hoc: bootstrap scales by rule (~1 min)
 python scripts/run_knn_residual.py                     # slice 12 purged k-NN residual at n 500 / 20 folds / 480 seeds (~5 min, 8 cores)
 python scripts/run_acf_residual.py                     # slice 13 replication + two-sided ACF embargo, one cell / 480 seeds (~30 s, 8 cores)
 python scripts/run_romano_wolf_calibration.py          # slice 15 Romano-Wolf stepdown vs reality check (~2 min, 8 cores)
@@ -1015,6 +1111,7 @@ src/purged_cv/
   romano_wolf_partial.py # slice 17 frozen protocol: RW FWER with partly correlated near-null decoys
   romano_wolf_partial_posthoc.py # slice 17 post-hoc readings
   romano_wolf_spa.py # slice 18 frozen protocol: Hansen SPA_c trimming before the RW stepdown
+  romano_wolf_fdr.py # slice 19 frozen protocol: studentised RW and BH / BY step-ups vs trimmed RW (+ _posthoc.py)
   metrics.py    # naive vs purged comparison
 scripts/run_purged_cv_slice.py
 scripts/run_overfitting_diagnostics.py
@@ -1046,6 +1143,8 @@ tests/
 - Romano, J. P., Wolf, M. (2005). Stepwise Multiple Testing as Formalized Data Snooping. *Econometrica* 73(4).
 - Hansen, P. R. (2005). A Test for Superior Predictive Ability. *Journal of Business & Economic Statistics* 23(4).
 - Hsu, P.-H., Hsu, Y.-C., Kuan, C.-M. (2010). Testing the predictive ability of technical analysis using a new stepwise test without data snooping bias. *Journal of Empirical Finance* 17(3).
+- Benjamini, Y., Hochberg, Y. (1995). Controlling the False Discovery Rate. *JRSS B* 57(1).
+- Benjamini, Y., Yekutieli, D. (2001). The control of the false discovery rate in multiple testing under dependency. *Annals of Statistics* 29(4).
 - Bollerslev, T. (1986). Generalized Autoregressive Conditional Heteroskedasticity. *Journal of Econometrics* 31(3).
 - Efron, B., Morris, C. (1973). Stein's estimation rule and its competitors: an empirical Bayes approach. *JASA* 68(341).
 - Synthetic data: in-process AR(1). Optional bars: Yahoo Finance via `yfinance`.
