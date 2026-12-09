@@ -89,3 +89,78 @@ def call(cells: dict) -> dict:
     return {"G1": bool(g1), "G2": bool(g2), "F1": bool(f1), "F2": bool(f2),
             "studentize_in_diagnostics": "ON" if (g1 and g2) else "OFF",
             "bh_in_diagnostics": "ON" if (f1 and f2) else "OFF"}
+
+
+# ---------------------------------------------------------------------------
+# The run (written after the protocol above was committed; nothing in it changes a frozen choice).
+
+import numpy as np  # noqa: E402
+
+
+def arms_on(X: np.ndarray, seed: int) -> dict:
+    """All four arms on one set of centred draws: masks of rejections and trims."""
+    from purged_cv.bootstrap import bootstrap_marginal_pvalues, centred_draws, fdr_stepup, stepdown_from_draws
+    from purged_cv.romano_wolf_calibration import ALPHA, MEAN_BLOCK, N_BOOT
+
+    T = X.shape[0]
+    t, D = centred_draws(X, n_boot=N_BOOT, mean_block=MEAN_BLOCK, seed=seed)
+    trim = stepdown_from_draws(t, D, T, alpha=ALPHA, spa_trim=True)
+    stud = stepdown_from_draws(t, D, T, alpha=ALPHA, spa_trim=True, studentize=True)
+    p = bootstrap_marginal_pvalues(t, D)
+    return {"trim": (trim["rejected"], trim["trimmed"]), "stud": (stud["rejected"], stud["trimmed"]),
+            "bh": (fdr_stepup(p, FDR_Q, "bh"), None), "by": (fdr_stepup(p, FDR_Q, "by"), None)}
+
+
+def _score(rej: np.ndarray, trimmed, truth: np.ndarray) -> dict:
+    n_rej = int(rej.sum())
+    false = int((rej & ~truth).sum())
+    return {"true": int((rej & truth).sum()), "false": false, "fdp": false / n_rej if n_rej else 0.0,
+            "trimmed": int(trimmed.sum()) if trimmed is not None else 0}
+
+
+def one_seed(n: int, returns: str, seed: int) -> dict:
+    from purged_cv.romano_wolf_calibration import _net, true_edges
+    from purged_cv.romano_wolf_partial import INDEPENDENT_OFFSET, PHI, with_partial_decoys
+
+    _, _, M = _net(returns, PHI, n, seed)
+    _, _, M_ind = _net(returns, PHI, n, seed + INDEPENDENT_OFFSET)
+    truth = np.array(true_edges(returns, PHI))
+    designs = {"base": (M, truth)}
+    for rho in RHOS:
+        designs[f"rho{rho}"] = with_partial_decoys(M, M_ind, returns, rho)
+    _, _, M0 = _net(returns, 0.0, n, seed)
+    designs["phi0"] = (M0, np.zeros(M0.shape[1], dtype=bool))
+    out: dict = {"seed": seed}
+    for key, (X, tr) in designs.items():
+        a = arms_on(X, seed)
+        out[key] = {arm: _score(rej, trm, tr) for arm, (rej, trm) in a.items()}
+    return out
+
+
+def run_job(job):
+    n, returns, seed = job
+    return (n, returns), one_seed(n, returns, seed)
+
+
+def summarize(rows: list[dict]) -> dict:
+    """Per (n, returns): for each design key and arm, FWER, FDR, mean true, mean trimmed and their s.e."""
+    k = len(rows)
+    out: dict = {"n_seeds": k}
+    for key in KEYS:
+        out[key] = {}
+        for arm in ARMS:
+            xs = [r[key][arm] for r in rows]
+            f = float(np.mean([x["false"] > 0 for x in xs]))
+            fdp = np.array([x["fdp"] for x in xs])
+            out[key][arm] = {"fwer": f, "fwer_se": float(np.sqrt(f * (1 - f) / k)),
+                             "fdr": float(fdp.mean()), "fdr_se": float(fdp.std(ddof=1) / np.sqrt(k)) if k > 1 else 0.0,
+                             "mean_true": float(np.mean([x["true"] for x in xs])),
+                             "mean_trimmed": float(np.mean([x["trimmed"] for x in xs])),
+                             "false_seeds": [r["seed"] for r, x in zip(rows, xs) if x["false"] > 0]}
+    return out
+
+
+def cells_for_call(summ: dict) -> dict:
+    """``summ`` maps (n, returns) -> summarize(); returns the dict :func:`call` takes."""
+    return {(n, r, key): {arm: {m: s[key][arm][m] for m in ("fwer", "fdr", "mean_true")} for arm in ARMS}
+            for (n, r), s in summ.items() for key in KEYS}
