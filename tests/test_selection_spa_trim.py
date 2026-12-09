@@ -14,8 +14,9 @@ def test_default_tied_to_the_verdict():
 
 
 def test_seed1_edge_table_unchanged_and_superset():
-    on = run_selection_diagnostics(n=2520, phi=0.1, cost_bps=2.0, seed=1)
-    off = run_selection_diagnostics(n=2520, phi=0.1, cost_bps=2.0, seed=1, spa_trim=False)
+    # slice 18's reading on the iid-t stepdown (slice 19 made studentised the default; see test_selection_studentize)
+    on = run_selection_diagnostics(n=2520, phi=0.1, cost_bps=2.0, seed=1, studentize=False)
+    off = run_selection_diagnostics(n=2520, phi=0.1, cost_bps=2.0, seed=1, spa_trim=False, studentize=False)
     assert on.rw_spa_trim and not off.rw_spa_trim and off.rw_n_trimmed == 0
     assert (off.rw_n_rejected, on.rw_n_rejected, on.rw_n_trimmed) == (5, 5, 9)  # README's seed-1 count holds
     assert set(off.rw_rejected_trials) <= set(on.rw_rejected_trials)
@@ -29,5 +30,5 @@ def test_seed1_edge_table_unchanged_and_superset():
 
 
 def test_null_seed1_still_names_nothing():
-    d = run_selection_diagnostics(n=2520, phi=0.0, cost_bps=5.0, seed=1)
+    d = run_selection_diagnostics(n=2520, phi=0.0, cost_bps=5.0, seed=1, studentize=False)
     assert d.rw_n_rejected == 0 and d.rw_n_trimmed == 7
